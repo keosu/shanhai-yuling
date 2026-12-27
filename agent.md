@@ -2,7 +2,7 @@
 
 给接手这个项目的人或 AI 代理看。玩法与数值的来由见 `DESIGN.md`，这里只讲怎么跑、怎么改、怎么查、怎么发布。
 
-- 在线试玩：<https://keosu.github.io/shanhai-yuling/>
+- 在线试玩：<https://usoek.github.io/shanhai-yuling/>
 - 技术：Three.js + TypeScript + Vite，纯前端，无后端。
 
 ## 跑起来
