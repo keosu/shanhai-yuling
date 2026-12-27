@@ -1,12 +1,12 @@
 /** 旅程：当前这一关是什么、下一步有哪几扇山门。只依赖存档，同一存档必得同一结果。 */
-import { FOES, KINDS, PETS, REALMS, type Kind } from './data.ts';
+import { FOES, KINDS, REALMS, type Kind } from './data.ts';
 import { rng } from './noise.ts';
 import type { Save } from './progress.ts';
 
 export interface At { realm: number; step: number; look: string; kind: Kind; seed: number; pet?: string }
 export interface Stop extends At { lv: number; waves: { id: string; lv: number; echo?: boolean; q?: number }[][]; /** 名号所系之敌 */ head: string; prize: Prize }
 export type Prize = 'chest' | 'sword' | 'spring' | 'stele';
-export const STEPS = 6, LV = [0, 2, 4, 5, 7, 9];
+export const STEPS = 6, LV = [0, 2, 4, 5, 7, 8];
 export const PRIZE: Record<Kind, Prize> = { open: 'chest', pet: 'spring', bao: 'chest', sword: 'sword', spring: 'spring', stele: 'stele', mobs: 'stele', boss: 'chest' };
 
 /** 第几层的对手。云游随你同进退 */
@@ -48,12 +48,11 @@ export function gates(s: Save): Stop[] {
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } return out;
 }
 /** 走进山门 */
-export function enter(s: Save, a: At) { s.trail.push(a.kind); s.at = { realm: a.realm, step: a.step, look: a.look, kind: a.kind, seed: a.seed, ...(a.pet ? { pet: a.pet } : {}) }; s.phase = 'fight'; }
+export function enter(s: Save, a: At) { s.trail.push(a.kind); s.at = { realm: a.realm, step: a.step, look: a.look, kind: a.kind, seed: a.seed, ...(a.pet ? { pet: a.pet } : {}) }; s.phase = 'fight'; s.fails = 0; }
 /** 从某一境的入口重新开始 */
 export function begin(s: Save, realm: number, roam = false) {
-  s.roam = roam; s.trail = ['open']; s.phase = 'fight'; const R = REALMS[realm], seed = 1 + ((s.tally * 7907 + realm * 131 + 17) % 999983); s.top = Math.max(s.top, realm); const left = R.pets.filter((p) => !s.owned.includes(p));
+  s.roam = roam; s.trail = ['open']; s.phase = 'fight'; s.fails = 0; const R = REALMS[realm], seed = 1 + ((s.tally * 7907 + realm * 131 + 17) % 999983); s.top = Math.max(s.top, realm); const left = R.pets.filter((p) => !s.owned.includes(p));
   s.at = roam ? { realm, step: 0, look: R.looks[seed % 4].id, kind: 'pet', seed, pet: R.pets[seed % 3] } : { realm, step: 0, look: R.looks[0].id, kind: 'open', seed, pet: left[0] ?? R.pets[seed % 3] };
 }
 /** 本境已毕，往下一境；混沌之后开放云游 */
 export const nextRealm = (s: Save) => (s.at.realm + 1 < REALMS.length ? s.at.realm + 1 : -1);
-export const petEl = (id: string) => PETS[id].el;

@@ -7,10 +7,10 @@ export const CAP = 40, RANK = 5;
 /** phase：这一关走到哪一步。先战、再取所得、再择山门 */
 export interface Save {
   v: 2; lv: number; xp: number; hpUp: number; team: string[]; owned: string[]; marks: string[]; mods: Record<string, number>; arts: string[]; swords: Record<string, number>; sword: string; baos: Record<string, number>; bag: string[];
-  wins: Record<string, number>; at: At; phase: 'fight' | 'find' | 'gate'; trail: Kind[]; top: number; done: boolean; roam: boolean; best: number; tally: number; auto: boolean; mute: boolean; fast: boolean; told: string[];
+  wins: Record<string, number>; at: At; phase: 'fight' | 'find' | 'gate'; trail: Kind[]; top: number; done: boolean; roam: boolean; best: number; tally: number; auto: boolean; mute: boolean; fast: boolean; told: string[]; /** 这一关已败过几回，再战便有护持 */ fails: number;
 }
 export function fresh(): Save {
-  const s: Save = { v: 2, lv: 1, xp: 0, hpUp: 0, team: ['lushu'], owned: ['lushu'], marks: [], mods: {}, arts: [], swords: { qingshuang: 1 }, sword: 'qingshuang', baos: { jingping: 1 }, bag: ['jingping'], wins: {}, at: { realm: 0, step: 0, look: 'peach', kind: 'open', seed: 1 }, phase: 'fight', trail: ['open'], top: 0, done: false, roam: false, best: 0, tally: 0, auto: false, mute: false, fast: false, told: [] };
+  const s: Save = { v: 2, lv: 1, xp: 0, hpUp: 0, team: ['lushu'], owned: ['lushu'], marks: [], mods: {}, arts: [], swords: { qingshuang: 1 }, sword: 'qingshuang', baos: { jingping: 1 }, bag: ['jingping'], wins: {}, at: { realm: 0, step: 0, look: 'peach', kind: 'open', seed: 1 }, phase: 'fight', trail: ['open'], top: 0, done: false, roam: false, best: 0, tally: 0, auto: false, mute: false, fast: false, told: [], fails: 0 };
   begin(s, 0); return s;
 }
 export const need = (lv: number) => 40 + 22 * lv;
@@ -24,7 +24,7 @@ const none = (s: Save): Gain => ({ xp: 0, from: s.lv, to: s.lv, joined: null, ma
 const imprint = (s: Save, id: string, g: Gain) => { if (id in PETS && !s.marks.includes(id)) { s.marks.push(id); s.mods[id] = 1; g.mark = id; } };
 /** 结算一战 */
 export function settle(s: Save, k: Stop, r: 'win' | 'seal' | 'lose'): Gain {
-  const g = none(s); s.tally++; if (r === 'lose') { learnXp(s, need(k.lv) * 0.3, g); return g; } g.first = !s.wins[k.head]; s.wins[k.head] = (s.wins[k.head] ?? 0) + 1; s.phase = 'find';
+  const g = none(s); s.tally++; if (r === 'lose') { s.fails = Math.min(3, s.fails + 1); learnXp(s, need(k.lv) * 0.3, g); return g; } s.fails = 0; g.first = !s.wins[k.head]; s.wins[k.head] = (s.wins[k.head] ?? 0) + 1; s.phase = 'find';
   if (r === 'seal') { if (!s.owned.includes(k.head)) { s.owned.push(k.head); g.joined = k.head; if (s.team.length < 3) s.team.push(k.head); } else imprint(s, k.head, g); }
   if (k.kind === 'boss') { const id = [['lushu', 'dangkang'], ['wenyao', 'bo'], ['bifang', 'jiao'], ['tiangou', 'fuzhu']][k.realm].concat(s.owned).find((x) => !s.marks.includes(x)); if (id) imprint(s, id, g); if (k.realm === 3 && !s.roam) s.done = true; }
   if (s.roam) s.best = Math.max(s.best, k.step + 1); learnXp(s, need(k.lv) * (k.kind === 'boss' ? 2.2 : k.kind === 'mobs' ? 1.7 : 1.35), g); return g;
@@ -38,6 +38,8 @@ export function offer(s: Save, k: Stop): { type: 'bao' | 'sword'; id: string; ra
   return list.slice(0, n).map((id) => ({ type, id, rank: (had[id] ?? 0) + 1 }));
 }
 export function take(s: Save, o: { type: 'bao' | 'sword'; id: string }) { const m = o.type === 'sword' ? s.swords : s.baos, isNew = !m[o.id]; m[o.id] = Math.min(RANK, (m[o.id] ?? 0) + 1); if (o.type === 'bao' && isNew && s.bag.length < 2) s.bag.push(o.id); s.phase = 'gate'; return isNew; }
+/** 护持：败一回，气血厚两成四，敌势弱一成 */
+export const mercy = (s: Save) => ({ hpUp: s.hpUp + s.fails * 4, q: 1 - s.fails * 0.1 });
 export function drink(s: Save, k: Stop) { const n = k.kind === 'spring' ? 2 : 1; s.hpUp += n; s.phase = 'gate'; return n; }
 export function read(s: Save, k: Stop): Gain { const g = none(s); learnXp(s, need(k.lv) * (k.kind === 'stele' ? 1.1 : 0.5), g); s.phase = 'gate'; return g; }
 
@@ -65,7 +67,7 @@ export function load(st: Store | null): Save {
   d.lv = int(j.lv, 1, CAP); d.xp = int(j.xp, 0, need(d.lv) - 1); d.owned = [...new Set([...d.owned, ...list(j.owned, PETS)])]; const t = list(j.team, PETS).filter((x) => d.owned.includes(x)); if (t.length) d.team = t.slice(0, 3); d.marks = list(j.marks, PETS);
   for (const id of d.marks) { const m = obj(j.mods)[id]; d.mods[id] = j.v === 1 ? (m === 1 ? 2 : 1) : m === 2 ? 2 : 1; } for (const k of Object.keys(FOES)) { const n = int(obj(j.wins)[k], 0, 99999); if (n) d.wins[k] = n; } d.mute = j.mute === true; d.fast = j.fast === true; if (j.v === 1) return d;
   for (const a of Array.isArray(j.arts) ? j.arts : []) if (typeof a === 'string') learn(d, a); d.hpUp = int(j.hpUp, 0, 200); const ranks = (x: unknown, ok: object, base: Record<string, number>) => { for (const k of Object.keys(ok)) { const n = int(obj(x)[k], 0, RANK); if (n) base[k] = n; } }; ranks(j.swords, SWORDS, d.swords); ranks(j.baos, BAO, d.baos);
-  if (has(d.swords, j.sword)) d.sword = j.sword; const bag = list(j.bag, d.baos).slice(0, 2); if (bag.length) d.bag = bag; d.done = j.done === true; d.top = int(j.top, 0, REALMS.length - 1); d.best = int(j.best, 0, 99999); d.tally = int(j.tally, 0, 9999999); d.auto = j.auto === true; d.told = Array.isArray(j.told) ? j.told.filter((x): x is string => typeof x === 'string').slice(0, 40) : [];
+  if (has(d.swords, j.sword)) d.sword = j.sword; const bag = list(j.bag, d.baos).slice(0, 2); if (bag.length) d.bag = bag; d.done = j.done === true; d.top = int(j.top, 0, REALMS.length - 1); d.best = int(j.best, 0, 99999); d.tally = int(j.tally, 0, 9999999); d.auto = j.auto === true; d.fails = int(j.fails, 0, 3); d.told = Array.isArray(j.told) ? j.told.filter((x): x is string => typeof x === 'string').slice(0, 40) : [];
   const a = obj(j.at), realm = int(a.realm, 0, REALMS.length - 1), look = REALMS.flatMap((r) => r.looks).find((l) => l.id === a.look), ok = look && has(KINDS, a.kind) && typeof a.seed === 'number' && Number.isFinite(a.seed) && (j.phase === 'fight' || j.phase === 'find' || j.phase === 'gate'); d.roam = j.roam === true && d.done;
   if (ok) { d.at = { realm, step: int(a.step, 0, d.roam ? 9999 : 5), look: look.id, kind: a.kind as Kind, seed: int(a.seed, 1, 1e9) }; if (has(PETS, a.pet)) d.at.pet = a.pet; d.phase = j.phase as Save['phase']; d.trail = (Array.isArray(j.trail) ? j.trail : []).filter((x): x is Kind => has(KINDS, x)).slice(-60); d.top = Math.max(d.top, realm); } else begin(d, d.top); return d;
 }

@@ -1,78 +1,118 @@
-import { EL, MODS, SEAL_AT, UNITS, grow } from '../core/battle';
-import { ARTS, CAP, type Gain, type Save, cn, goal, learn, need, pending, swap } from '../core/progress';
+import { ARTS, BAO, EL, FOES, KINDS, PETS, REALMS, SWORDS, cn, ke, type El, type Skill } from '../core/data';
+import { STEPS, hue, label, lookName, type Stop } from '../core/journey';
+import { CAP, atkOf, elements, goal, hpOf, learn, need, pending, stageOf, swap, wear, type Gain, type Save } from '../core/progress';
+import { marked } from '../core/duel';
 import { sfx } from '../fx/audio';
 import { h, seal } from './dom';
+import type { Art } from './battle';
 
-export type Tab = 'beast' | 'art' | 'set';
-export interface Lore { el: number; name: string; text: string; cite: string }
-export interface Hooks { change(): void; night(): void; mute(): void; reset(): void; opened(v: boolean): void }
-export interface CardInfo { id: string; note: string; rows: [string, string][]; act: string; go: () => void }
-const TABS: [Tab, string][] = [['beast', '灵兽'], ['art', '心法'], ['set', '起居']];
+export type Tab = 'beast' | 'gear' | 'art' | 'map' | 'set';
+/** gear：换了剑或法宝；team：换了灵兽 */
+export interface Hooks { change(what?: 'gear' | 'team'): void; mute(): void; reset(): void; opened(v: boolean): void; travel(realm: number, roam: boolean): void }
+export type Offer = { type: 'bao' | 'sword'; id: string; rank: number };
+const TABS: [Tab, string, string][] = [['beast', '灵兽', '灵'], ['gear', '法宝', '宝'], ['art', '心法', '法'], ['map', '山海', '图'], ['set', '起居', '居']];
+const LORE: Record<string, string> = { mob0: '枯桩得月华而醒，举枝为爪。', mob1: '废祠残烛所化，夜行如流萤。', mob2: '立于桥道，日久通灵，见人则起。', mob3: '古战场遗剑相聚，戴铜面而舞。', mob4: '水泽之螺，负壳而歌，歌起则雨。' };
+const WAIT = (n: number) => '<i></i>'.repeat(n), pips = (n: number) => `<span class="pips">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? '' : 'x'}"></i>`).join('')}</span>`;
+const face = (id: string, big = '') => `<div class="face ${big}"><i data-f="${id}"></i></div>`;
 
-/** 探索时的题签、山海册页、图鉴立轴与战后文书 */
+/** 探索时的题签、山门牒、山海册页、所得与战后文书 */
 export class Folio {
-  private hud = h('div'); private place!: HTMLElement; private quest!: HTMLElement; private card = h('aside'); private veil = h('div', 'veil'); private tab: Tab = 'beast'; private pick = 'lushu'; private from: HTMLElement | null = null; private asked = false; private dots: Record<Tab, HTMLElement> = {} as never; private nightB!: HTMLButtonElement;
-  constructor(private s: Save, private faces: Record<string, string>, private lore: Record<string, Lore>, private on: Hooks) {
-    this.hud.id = 'hud'; this.card.id = 'card'; this.card.hidden = true; this.veil.hidden = true;
-    this.place = h('section', 'place'); this.quest = h('section', 'quest'); const nav = h('nav');
-    const add = (ch: string, label: string, f: () => void) => { const b = h('button', 'md', `<span>${ch}</span><small>${label}</small><i></i>`); b.ariaLabel = label; b.onclick = () => { sfx.click(); f(); }; nav.append(b); return b; };
-    this.dots.beast = add('灵', '灵兽', () => this.open('beast')); this.dots.art = add('法', '心法', () => this.open('art')); this.nightB = add('夜', '入夜', () => this.on.night()); this.nightB.id = 'time'; this.dots.set = add('居', '起居', () => this.open('set'));
-    this.hud.append(this.place, this.quest, nav); document.body.append(this.hud, this.card, this.veil); this.veil.onclick = (e) => { if (e.target === this.veil) this.close(); }; addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.close(); this.show(null); } }); this.refresh();
+  private hud = h('div'); private place = h('section', 'place'); private quest = h('section', 'quest'); private gate = h('section', 'off'); private veil = h('div', 'veil'); private tab: Tab = 'beast'; private pick = 'lushu'; private item = 'qingshuang'; private from: HTMLElement | null = null; private asked = ''; private dots = {} as Record<Tab, HTMLElement>; private fade = h('div', 'off'); private near = ''; private queue: HTMLElement[] = []; private busy = false; private modal = 0;
+  constructor(private s: Save, private art: Art, private stop: () => Stop, private on: Hooks) {
+    this.hud.id = 'hud'; this.gate.id = 'gate'; this.fade.id = 'fade'; this.veil.hidden = true; const nav = h('nav');
+    for (const [k, n, c] of TABS) { const b = h('button', 'md', `<span>${c}</span><small>${n}</small><i></i>`); b.ariaLabel = n; b.onclick = () => { sfx.click(); this.open(k); }; nav.append(b); this.dots[k] = b; }
+    this.hud.append(this.place, this.quest, nav); document.body.append(this.hud, this.gate, this.veil, this.fade); this.veil.onclick = (e) => { if (e.target === this.veil) this.close(); }; addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); }); this.refresh();
   }
-  get isOpen() { return !this.veil.hidden; }
+  get isOpen() { return !this.veil.hidden || this.modal > 0; }
+  /** 头像逐帧补上，造模型时不卡住翻页 */
+  paint(root: HTMLElement) { root.querySelectorAll<HTMLElement>('[data-f]').forEach((e) => this.queue.push(e)); if (this.busy) return; this.busy = true; const run = () => { const e = this.queue.shift(); if (!e) { this.busy = false; return; } if (e.isConnected) { const id = e.dataset.f!; e.style.backgroundImage = `url(${id in PETS || id in FOES ? this.art.face(id) : this.art.icon(id)})`; } requestAnimationFrame(run); }; run(); }
   refresh() {
-    const s = this.s, top = s.lv >= CAP, [a, b] = goal(s); this.place.innerHTML = `<div class="rod"></div><div class="strip"><h1>招摇山</h1><span>第一境</span><em>御灵</em></div><div class="rod"></div><i class="tas"></i>`;
-    this.quest.innerHTML = `<div class="lv"><b>炼气${cn(s.lv)}层</b><div class="bar"><i class="hp" style="width:${top ? 100 : (s.xp / need(s.lv)) * 100}%"></i></div><small>${top ? '圆满' : `${s.xp} / ${need(s.lv)}`}</small></div><p><b>${a}</b>${b}</p>`;
-    this.dots.art.classList.toggle('new', !!pending(s)); this.dots.beast.classList.toggle('new', s.marks.some((m) => s.mods[m] === undefined)); this.nightB.querySelector('span')!.textContent = s.night ? '晨' : '夜'; this.nightB.querySelector('small')!.textContent = s.night ? '破晓' : '入夜'; this.nightB.ariaLabel = s.night ? '破晓' : '入夜';
+    const s = this.s, k = this.stop(), top = s.lv >= CAP, [a, b] = goal(s, k), R = REALMS[k.realm]; this.place.innerHTML = `<div class="rod"></div><div class="strip"><h1>${R.name}</h1><span>${lookName(k.look)}</span><em>${s.roam ? '云游' : '御灵'}</em></div><div class="rod"></div><i class="tas"></i>`;
+    const nodes = s.roam ? '' : `<ol class="trail">${Array.from({ length: STEPS }, (_, i) => `<li class="${i < k.step ? 'past' : i === k.step ? 'now' : ''}">${i <= k.step ? KINDS[i === k.step ? k.kind : (s.trail[i] ?? 'open')].sign : i === STEPS - 1 ? '凶' : ''}</li>`).join('')}</ol>`;
+    this.quest.innerHTML = `<div class="lv"><b>${stageOf(s.lv)}</b><div class="bar"><i class="hp" style="width:${top ? 100 : (s.xp / need(s.lv)) * 100}%"></i></div><small>${top ? '圆满' : `${s.xp} / ${need(s.lv)}`}</small></div><p><b>${a}</b>${b}</p>${nodes}`;
+    this.dots.art.classList.toggle('new', !!pending(s)); this.dots.gear.classList.toggle('new', !!s.told.includes('!gear')); this.dots.beast.classList.toggle('new', !!s.told.includes('!beast'));
   }
+  private flag(k: string, on: boolean) { const t = this.s.told, i = t.indexOf(k); if (on && i < 0) t.push(k); else if (!on && i >= 0) t.splice(i, 1); }
+  news(k: 'gear' | 'beast') { this.flag(`!${k}`, true); this.refresh(); }
 
-  // ---------- 图鉴立轴 ----------
-  show(c: CardInfo | null) {
-    this.card.hidden = !c; if (!c) return; const l = this.lore[c.id];
-    this.card.innerHTML = `<div class="rod"></div><div class="body"><div class="face big"><i style="background-image:url(${this.faces[c.id]})"></i></div><header><h2>${l.name}</h2>${seal(l.el, EL[l.el])}</header><p class="note">${c.note}</p><blockquote><q>${l.text}</q><cite>${l.cite}</cite></blockquote><dl>${c.rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div><div class="rod"></div>`;
-    const b = h('button', 'btn', `<span>${c.act}</span>`); b.onclick = () => { sfx.click(); c.go(); }; this.card.querySelector('.body')!.append(b);
+  // ---------- 山门牒：走近山门时看清门后是什么 ----------
+  door(k: Stop | string | null) {
+    const id = !k ? '' : typeof k === 'string' ? k : `${k.kind}${k.seed}`; if (id === this.near) return; this.near = id; this.gate.classList.toggle('off', !k); if (!k) return;
+    if (typeof k === 'string') { const [a, b, c] = k.split('|'); this.gate.innerHTML = `<em>${a}</em><div><h3>${b}</h3><p>${c}</p></div>`; return; }
+    const f = FOES[k.head], single = k.kind === 'pet' || k.kind === 'boss' || k.kind === 'open', fear = ([0, 1, 2, 3, 4] as El[]).find((e) => ke(e, f.el))!, mine = this.s.owned.includes(k.head), use = elements(this.s).includes(fear);
+    this.gate.innerHTML = `<em class="e${hue(k)}">${KINDS[k.kind].sign}</em><div><h3>${label(k)}</h3><p>${k.kind === 'pet' && mine ? '旧友在此，再封一次可得灵印' : KINDS[k.kind].desc}</p>${single ? `<p>${seal(f.el, EL[f.el])} 畏 ${seal(fear, EL[fear])} <small>${use ? '你带着能克它的招' : '你未带能克它的招'}</small></p>` : `<p><small>约${stageOf(Math.min(40, k.lv))}</small></p>`}</div>${single ? face(k.head) : ''}`; this.paint(this.gate);
   }
 
   // ---------- 册页 ----------
-  open(t: Tab, id?: string) { if (this.veil.hidden) this.from = document.activeElement as HTMLElement; this.tab = t; if (id && this.s.owned.includes(id)) this.pick = id; this.asked = false; this.show(null); this.veil.hidden = false; this.on.opened(true); this.draw(); (this.veil.querySelector('.tabs .on') as HTMLElement).focus(); }
+  open(t: Tab, id?: string) { if (this.modal) return; if (this.veil.hidden) this.from = document.activeElement as HTMLElement; this.tab = t; if (id) { if (id in PETS) this.pick = id; else this.item = id; } this.asked = ''; this.veil.hidden = false; this.on.opened(true); this.draw(); (this.veil.querySelector('.tabs .on') as HTMLElement).focus(); }
   close() { if (this.veil.hidden) return; this.veil.hidden = true; this.on.opened(false); this.refresh(); this.from?.focus?.(); }
   private draw() {
-    const book = h('div', 'book'), tabs = h('div', 'tabs'), L = h('div', 'page l'), R = h('div', 'page r'); book.setAttribute('role', 'dialog'); book.ariaLabel = '山海册页';
-    for (const [k, n] of TABS) { const b = h('button', k === this.tab ? 'on' : '', `<span>${n}</span>`); b.onclick = () => { sfx.click(); this.tab = k; this.draw(); }; tabs.append(b); }
-    const x = h('button', 'shut', '<span>合卷</span>'); x.onclick = () => { sfx.click(); this.close(); }; book.append(tabs, L, R, x); ({ beast: () => this.beasts(L, R), art: () => this.arts(L, R), set: () => this.settings(L, R) })[this.tab](); this.veil.replaceChildren(book);
+    this.queue.length = 0;    const book = h('div', 'book'), tabs = h('div', 'tabs'), L = h('div', 'page l'), R = h('div', 'page r'); book.setAttribute('role', 'dialog'); book.ariaLabel = '山海册页'; if (this.tab === 'beast' || this.tab === 'gear') this.flag(`!${this.tab}`, false);
+    for (const [k, n] of TABS) { const b = h('button', k === this.tab ? 'on' : '', `<span>${n}</span>`); b.onclick = () => { sfx.click(); this.tab = k; this.asked = ''; this.draw(); }; tabs.append(b); }
+    const x = h('button', 'shut', '<span>合卷</span>'); x.onclick = () => { sfx.click(); this.close(); }; book.append(tabs, L, R, x); ({ beast: () => this.beasts(L, R), gear: () => this.gear(L, R), art: () => this.arts(L, R), map: () => this.map(L, R), set: () => this.settings(L, R) })[this.tab](); const old = this.veil.firstElementChild; if (old) book.style.animation = 'none'; this.veil.replaceChildren(book); this.paint(book);
   }
+  private skill(k: Skill) { const u = atkOf(this.s), sum = k.hits.reduce((a, q) => a + q.m, 0); return `<dl class="sks"><dt>${k.name}</dt><dd>${k.desc}</dd></dl><p class="spec">${seal(k.el, EL[k.el])}<span>灵力 <b>${cn(k.cost)}</b></span><span>调息 <b>${k.cd % 1 ? k.cd : cn(k.cd)}息</b></span><span>伤害 <b>${Math.round(u * sum)}</b></span><span>${k.r ? '波及一片' : '专打一敌'}</span></p>`; }
+  private five() { const e = elements(this.s); return `<div class="five">${([0, 1, 2, 3, 4] as const).map((i) => `<span class="${e.includes(i) ? '' : 'x'}">${seal(i, EL[i])}</span>`).join('<i></i>')}<small>${e.length === 5 ? '五行俱全，连携可成轮转' : `尚缺${[0, 1, 2, 3, 4].filter((i) => !e.includes(i)).map((i) => EL[i]).join('、')}，补齐可成五行轮转`}</small></div>`; }
   private beasts(L: HTMLElement, R: HTMLElement) {
-    const s = this.s, k = grow(s.lv); L.innerHTML = '<h2 class="hd">随行灵兽</h2><p class="sub">三席出战，居首者伴你同游</p>'; const seats = h('div', 'seats');
-    s.team.forEach((id, i) => { const u = UNITS[id], b = h('button', `seat e${u.el} ${id === this.pick ? 'on' : ''}`, `<div class="face"><i style="background-image:url(${this.faces[id]})"></i></div><b>${u.name}</b><small>${['首席', '次席', '末席'][i]}</small>`); b.onclick = () => { sfx.click(); this.pick = id; this.draw(); }; seats.append(b); }); L.append(seats);
-    const rest = s.owned.filter((x) => !s.team.includes(x)); L.append(h('h3', 'sec', '山中休憩')); const box = h('div', 'seats rest'); for (const id of rest) { const u = UNITS[id], b = h('button', `seat e${u.el} ${id === this.pick ? 'on' : ''}`, `<div class="face"><i style="background-image:url(${this.faces[id]})"></i></div><b>${u.name}</b>`); b.onclick = () => { sfx.click(); this.pick = id; this.draw(); }; box.append(b); }
-    if (!rest.length) box.append(h('p', 'sub', s.owned.includes('dangkang') ? '无' : '草甸之上，当康正在寻食')); L.append(box);
-    const id = this.pick, u = UNITS[id], l = this.lore[id], m = s.mods[id], big = m === undefined ? u.skills[1] : { ...u.skills[1], ...MODS[id][m].set }, at = s.team.indexOf(id);
-    R.innerHTML = `<header class="who"><div class="face big"><i style="background-image:url(${this.faces[id]})"></i></div><div><h2>${l.name}${seal(u.el, EL[u.el])}</h2><p>气血 ${Math.round(100 * k)}　攻击 ${Math.round(20 * k)}</p><p class="sub">${l.text}</p></div></header><dl class="sks"><dt>${u.skills[0].name}<small>一灵力</small></dt><dd>${u.skills[0].desc}，伤害 ${Math.round(20 * k)}</dd><dt>${big.name}<small>二灵力</small></dt><dd>${big.desc}${big.mult ? `，伤害 ${Math.round(20 * k * big.mult)}` : ''}，冷却${cn(big.cd)}回合</dd></dl><h3 class="sec">灵印</h3>`;
-    const has = s.marks.includes(id), mods = h('div', 'mods'); MODS[id].forEach((q, i) => { const b = h('button', `mod ${m === i ? 'on' : ''}`, `<b>${q.name}</b><span>${q.desc}</span>`); b.disabled = !has; b.setAttribute('aria-pressed', String(m === i)); b.onclick = () => { sfx.sheng(u.el); s.mods[id] = i; this.on.change(); this.draw(); }; mods.append(b); }); R.append(mods);
-    if (!has) R.append(h('p', 'sub', id === 'lushu' ? '斩饕餮可得此印，择一改易神通' : `再度封灵${u.name}可得此印，择一改易神通`)); else if (m === undefined) R.append(h('p', 'sub', '灵印已得，择其一，日后可随时改换'));
-    if (at < 0) { const row = h('div', 'swap', '<span>换下</span>'); s.team.forEach((o, i) => { const b = h('button', 'btn sm', `<span>${UNITS[o].name}</span>`); b.onclick = () => { sfx.sheng(u.el); swap(s, i, id); this.on.change(); this.draw(); }; row.append(b); }); R.append(row); }
-    else if (at > 0) { const b = h('button', 'btn sm', '<span>移至首席</span>'); b.onclick = () => { sfx.click(); swap(s, 0, id); this.on.change(); this.draw(); }; const row = h('div', 'swap'); row.append(b); R.append(row); }
+    const s = this.s; L.innerHTML = '<h2 class="hd">随行灵兽</h2>'; const seats = h('div', 'seats'), tap = (b: HTMLElement, id: string) => { b.onclick = () => { sfx.click(); this.pick = id; this.draw(); }; }; if (!s.owned.includes(this.pick)) this.pick = s.team[0];
+    for (let i = 0; i < 3; i++) { const id = s.team[i]; if (!id) { seats.append(h('div', 'seat none', '<b>虚席</b><small>待有缘者</small>')); continue; } const u = PETS[id], b = h('button', `seat e${u.el} ${id === this.pick ? 'on' : ''}`, `${face(id)}<b>${u.name}</b><small>${['首席', '次席', '末席'][i]}</small>`); tap(b, id); seats.append(b); } L.append(seats);
+    const rest = s.owned.filter((x) => !s.team.includes(x)); L.append(h('h3', 'sec', `山中休憩<small>已收${cn(s.owned.length)}种，共十种</small>`)); const box = h('div', 'seats rest'); for (const id of rest) { const u = PETS[id], b = h('button', `seat e${u.el} ${id === this.pick ? 'on' : ''}`, `${face(id)}<b>${u.name}</b>`); tap(b, id); box.append(b); } if (!rest.length) box.append(h('p', 'sub', '寻着写有「兽」字的山门，便有新伴')); L.append(box);
+    const id = this.pick, u = PETS[id], m = s.mods[id], at = s.team.indexOf(id), has = s.marks.includes(id); R.innerHTML = `<header class="who">${face(id, 'big')}<div><h2>${u.name}${seal(u.el, EL[u.el])}</h2><p class="sub">${u.text}<cite>《山海经·${u.cite}》</cite></p></div></header>${this.skill(marked(id, m))}<h3 class="sec">灵印<small>${has ? '择其一，随时可换' : '再封同种灵兽，或斩一境之主可得'}</small></h3>`;
+    const mods = h('div', 'mods'); u.marks.forEach((q, i) => { const b = h('button', `mod ${has && m === i + 1 ? 'on' : ''}`, `<b>${q.name}</b><span>${q.desc}</span>`); b.disabled = !has; b.setAttribute('aria-pressed', String(m === i + 1)); b.onclick = () => { sfx.sheng(u.el); s.mods[id] = i + 1; this.on.change(); this.draw(); }; mods.append(b); }); R.append(mods); const row = h('div', 'swap');
+    if (at < 0) { if (s.team.length < 3) { const b = h('button', 'btn sm', '<span>请出山</span>'); b.onclick = () => { sfx.sheng(u.el); swap(s, 3, id); this.on.change('team'); this.draw(); }; row.append(b); } else { row.append(h('span', '', '换下')); s.team.forEach((o, i) => { const b = h('button', 'btn sm', `<span>${PETS[o].name}</span>`); b.onclick = () => { sfx.sheng(u.el); swap(s, i, id); this.on.change('team'); this.draw(); }; row.append(b); }); } } else if (at > 0) { const b = h('button', 'btn sm', '<span>移至首席</span>'); b.onclick = () => { sfx.click(); swap(s, 0, id); this.on.change('team'); this.draw(); }; row.append(b); } R.append(row, h('div', '', this.five()));
+  }
+  private gear(L: HTMLElement, R: HTMLElement) {
+    const s = this.s, cell = (id: string, rank: number, on: boolean, el: El, name: string) => { const b = h('button', `cell e${el} ${rank ? '' : 'none'} ${on ? 'worn' : ''} ${id === this.item ? 'on' : ''}`, rank ? `<i class="ic" data-f="${id}"></i><b>${name}</b>${pips(rank)}` : '<i class="ic q">？</i><b>未得</b>'); b.onclick = () => { sfx.click(); this.item = id; this.draw(); }; return b; };
+    L.innerHTML = '<h2 class="hd">飞剑法宝</h2>'; const a = h('div', 'cells five5'), c = h('div', 'cells five5'); for (const w of Object.values(SWORDS)) a.append(cell(w.id, s.swords[w.id] ?? 0, s.sword === w.id, w.el, w.name)); for (const w of Object.values(BAO)) c.append(cell(w.id, s.baos[w.id] ?? 0, s.bag.includes(w.id), w.skill.el, w.name.length > 4 ? w.name.slice(-3) : w.name)); L.append(h('h3', 'sec', '飞剑<small>佩一柄</small>'), a, h('h3', 'sec', '法宝<small>携两件</small>'), c);
+    const id = this.item, sw = SWORDS[id], bao = BAO[id], o = sw ?? bao, k = sw ? sw.art : bao.skill, rank = (sw ? s.swords : s.baos)[id] ?? 0, on = sw ? s.sword === id : s.bag.includes(id);
+    R.innerHTML = `<header class="who"><div class="icon big ${rank ? '' : 'none'}"><i ${rank ? `data-f="${id}"` : ''}>${rank ? '' : '？'}</i></div><div><h2>${o.name}${seal(k.el, EL[k.el])}</h2><p>${rank ? `${pips(rank)} ${['', '初品', '二品', '三品', '四品', '极品'][rank]}` : '尚未得见'}</p><p class="sub">${o.text}</p></div></header>${this.skill(k)}<p class="sub">${rank > 1 ? `品阶所增：威力加 ${(rank - 1) * 12}%` : '再得同一件，便升一品，威力加 12%'}</p>`;
+    if (rank) { const row = h('div', 'swap'), b = h('button', 'btn', `<span>${sw ? (on ? '佩带中' : '佩带') : on ? (s.bag.length > 1 ? '收起' : '携带中') : '携带'}</span>`); b.disabled = sw ? on : on && s.bag.length < 2; b.onclick = () => { sfx.metal(); if (sw) s.sword = id; else wear(s, id); this.on.change('gear'); this.draw(); }; row.append(b); R.append(row); } R.append(h('div', '', this.five()));
   }
   private arts(L: HTMLElement, R: HTMLElement) {
-    const s = this.s, wait = pending(s); L.innerHTML = '<h2 class="hd">炼气心法</h2>'; R.innerHTML = '';
-    ARTS.forEach((t, i) => { const open = s.lv >= t.lv, box = h('section', `tier ${open ? '' : 'closed'} ${wait === t ? 'wait' : ''}`, `<h3 class="sec">${t.name}<small>${open ? (wait === t ? '三择其一' : '已悟，可改换') : `炼气${cn(t.lv)}层可悟`}</small></h3>`), g = h('div', 'mods'); for (const a of t.list) { const on = s.arts.includes(a.id), b = h('button', `mod ${on ? 'on' : ''}`, `<b>${a.name}</b><span>${a.desc}</span>`); b.disabled = !open; b.setAttribute('aria-pressed', String(on)); b.onclick = () => { sfx.heal(); learn(s, a.id); this.on.change(); this.draw(); }; g.append(b); } box.append(g); (i < 2 ? L : R).append(box); });
-    R.append(h('div', 'rule', `<h3 class="sec">五行要诀</h3><p>木生火，火生土，土生金，金生水，水生木。<br>承前一招之气而生，伤害加半。</p><p>木克土，土克水，水克火，火克金，金克木。<br>克敌则伤害加半，并削其护甲。</p><p>护甲削尽即破势，敌停手一回合，其间受伤再加半。气血低于${cn(SEAL_AT * 10)}成，便可封灵。</p>`));
+    const s = this.s, wait = pending(s); L.innerHTML = '<h2 class="hd">心法</h2>'; R.innerHTML = ''; const RL = ['炼气', '炼气', '筑基', '金丹'];
+    ARTS.forEach((t, i) => { const open = s.lv >= t.lv, box = h('section', `tier ${open ? '' : 'closed'} ${wait === t ? 'wait' : ''}`, `<h3 class="sec">${t.name}<small>${open ? (wait === t ? '三择其一' : '已悟，可改换') : `${RL[i]}${cn(((t.lv - 1) % 10) + 1)}层可悟`}</small></h3>`), g = h('div', 'mods'); for (const a of t.list) { const on = s.arts.includes(a.id), b = h('button', `mod ${on ? 'on' : ''}`, `<b>${a.name}</b><span>${a.desc}</span>`); b.disabled = !open; b.setAttribute('aria-pressed', String(on)); b.onclick = () => { sfx.heal(); learn(s, a.id); this.on.change(); this.draw(); }; g.append(b); } box.append(g); (i < 2 ? L : R).append(box); });
+    L.append(h('div', 'rule', '<h3 class="sec">相生</h3><p>木生火，火生土，土生金，金生水，水生木。<br>七息之内承前招之气而出，威力加半；连成五招，五行轮转，众敌皆受重创。</p>')); R.append(h('div', 'rule', '<h3 class="sec">相克</h3><p>木克土，土克水，水克火，火克金，金克木。<br>克敌则威力加半，并削其护甲；甲尽则破势，停手五息，受伤再加半。</p><h3 class="sec">封灵</h3><p>灵兽破势且气血低于四成，便可封入葫芦，收为同伴。</p>'));
+  }
+  private map(L: HTMLElement, R: HTMLElement) {
+    const s = this.s; L.innerHTML = '<h2 class="hd">山海图</h2>'; REALMS.forEach((r, i) => { const open = i <= s.top, now = !s.roam && s.at.realm === i, past = s.done || i < s.top, row = h('section', `realm ${open ? '' : 'closed'} ${now ? 'now' : ''}`, `${open ? face(r.boss) : '<div class="face none"><i>？</i></div>'}<div><h3>${open ? r.name : '未至之境'}<small>${r.stage}</small></h3><p>${open ? r.looks.map((l) => l.name).join(' · ') : '前路为云雾所遮'}</p></div>`); const b = h('button', 'btn sm', `<span>${this.asked === `r${i}` ? '确定' : now ? '重入' : '重游'}</span>`); if (past || now) { b.onclick = () => { sfx.click(); if (this.asked !== `r${i}`) { this.asked = `r${i}`; this.draw(); return; } this.close(); this.on.travel(i, false); }; row.append(b); } L.append(row); });
+    const row = h('section', `realm roam ${s.done ? '' : 'closed'} ${s.roam ? 'now' : ''}`, `<div class="face none"><i>游</i></div><div><h3>云游<small>${s.best ? `最远第${cn(s.best)}程` : '无尽'}</small></h3><p>${s.done ? '四境山门随缘而开，五程一逢恶兽' : '斩混沌之后，四海任游'}</p></div>`); if (s.done) { const b = h('button', 'btn sm', `<span>${this.asked === 'roam' ? '确定' : '启程'}</span>`); b.onclick = () => { sfx.click(); if (this.asked !== 'roam') { this.asked = 'roam'; this.draw(); return; } this.close(); this.on.travel(0, true); }; row.append(b); } L.append(row); if (this.asked) L.append(h('p', 'sub', '此行将从该境山口重新走起，修为与所得皆不失')); else L.append(h('p', 'sub', s.done ? '混沌已开，天地清明' : '每境六程，末程有恶兽据守'));
+    const seen = (id: string) => !!s.wins[id] || s.owned.includes(id), all = [...Object.keys(PETS), 'taotie', 'qiongqi', 'taowu', 'hundun', 'mob0', 'mob1', 'mob2', 'mob3', 'mob4']; R.innerHTML = `<h2 class="hd">山海志异</h2><p class="sub">已识${cn(all.filter(seen).length)}种，凡十九种</p>`; const g = h('div', 'cells codex'), note = h('p', 'sub codenote', '点其形貌，可读其事');
+    for (const id of all) { const f = FOES[id], ok = seen(id), b = h('button', `cell e${f.el} ${ok ? '' : 'none'}`, ok ? `${face(id)}<b>${f.name}</b>` : '<div class="face none"><i>？</i></div><b>未见</b>'); b.onclick = () => { sfx.click(); note.innerHTML = ok ? `<b>${f.name}</b>　${PETS[id]?.text ?? f.text ?? LORE[id]}${s.wins[id] ? `　胜${s.wins[id] > 99 ? s.wins[id] : cn(s.wins[id])}次` : ''}` : '尚未得见'; }; g.append(b); } R.append(g, note);
   }
   private settings(L: HTMLElement, R: HTMLElement) {
-    const s = this.s; L.innerHTML = '<h2 class="hd">起居</h2>'; const row = (n: string, d: string, v: string, f: () => void) => { const r = h('div', 'opt', `<div><b>${n}</b><span>${d}</span></div>`), b = h('button', 'btn sm', `<span>${v}</span>`); b.onclick = () => { sfx.click(); f(); if (this.isOpen) this.draw(); }; r.append(b); L.append(r); };
-    row('音律', '五行五音，随招而起', s.mute ? '已静' : '已开', () => this.on.mute()); row('时辰', '夜里宫灯亮起，文鳐出没', s.night ? '夜' : '昼', () => this.on.night()); row('战速', '疾速为常速的一倍半有余', s.fast ? '疾速' : '常速', () => { s.fast = !s.fast; this.on.change(); });
-    row('重入山门', this.asked ? '修为、灵兽、灵印尽数抹去，不可复原' : '抹去存档，从头来过', this.asked ? '确定抹去' : '重来', () => { if (this.asked) this.on.reset(); else this.asked = true; });
-    R.innerHTML = '<h2 class="hd">行止</h2><dl class="keys"><dt>行走</dt><dd>点击地面，或按 W A S D</dd><dt>视角</dt><dd>按住右键拖动，滚轮远近<br>触屏单指拖动，双指缩放</dd><dt>战斗</dt><dd>1 2 3 本命技，Q W E 神通<br>A S D 护灵，F 封灵，空格收势</dd></dl><h3 class="sec">存档</h3><p class="sub">进度自动存于此浏览器，清除网站数据会一并抹去。</p><h3 class="sec">鸣谢</h3><p class="sub">主角骨架与动作：KayKit Adventurers（CC0）<br>字体：马善政毛笔楷书、霞鹜文楷（SIL OFL 1.1）</p>';
+    const s = this.s; L.innerHTML = '<h2 class="hd">起居</h2>'; const row = (n: string, d: string, v: string, f: () => void) => { const r = h('div', 'opt', `<div><b>${n}</b><span>${d}</span></div>`), b = h('button', 'btn sm', `<span>${v}</span>`); b.onclick = () => { sfx.click(); f(); if (!this.veil.hidden) this.draw(); }; r.append(b); L.append(r); };
+    row('音律', '五行五音，随招而起', s.mute ? '已静' : '已开', () => this.on.mute()); row('随心', '战时由灵犀代为出招走位，你可随时插手', s.auto ? '已开' : '已关', () => { s.auto = !s.auto; this.on.change(); }); row('提点', '重新听一遍初入山时的提点', '重听', () => { s.told = s.told.filter((x) => x.startsWith('!')); this.on.change(); this.toast('下次交手时再为你说起'); });
+    row('重入山门', this.asked === 'wipe' ? '修为、灵兽、法宝尽数抹去，不可复原' : '抹去存档，从头来过', this.asked === 'wipe' ? '确定抹去' : '重来', () => { if (this.asked === 'wipe') this.on.reset(); else this.asked = 'wipe'; });
+    L.append(h('p', 'sub', `${stageOf(s.lv)}　气血 ${hpOf(s)}　攻击 ${atkOf(s)}`));
+    R.innerHTML = '<h2 class="hd">行止</h2><dl class="keys"><dt>行走</dt><dd>W A S D，或点击地面；按住可一直跟着走<br>触屏拖动左半边</dd><dt>视角</dt><dd>按住右键拖动，滚轮远近<br>触屏拖动右半边，双指缩放</dd><dt>战斗</dt><dd>飞剑自行攻敌，1 剑诀，2 3 法宝，Q E R 神通<br>空格闪身，F 封灵，T 随心，点敌人可换目标</dd></dl><h3 class="sec">存档</h3><p class="sub">进度自动存于此浏览器，清除网站数据会一并抹去。</p><h3 class="sec">鸣谢</h3><p class="sub">主角骨架与动作：KayKit Adventurers（CC0）<br>字体：马善政毛笔楷书、霞鹜文楷（SIL OFL 1.1）</p>';
   }
 
-  // ---------- 战后文书 ----------
-  result(kind: 'win' | 'lose' | 'sealed', name: string, g: Gain) {
-    const T = { win: ['斩', `${name}已散作清气`, '山中暂得安宁。戾气过些时日还会复聚。'], lose: ['退', '灵兽力竭', '暂避锋芒，歇息片刻再来。留意敌人蓄力之后的重击。'], sealed: ['收', `收服${name}`, g.joined ? '它愿随你同行，已入册页「灵兽」。' : '封灵已成，山中情谊更深一分。'] }[kind], s = this.s;
-    const gains = [g.xp ? `修为 <b>+${g.xp}</b>` : '', g.to > g.from ? `炼气${cn(g.from)}层 → <b>${cn(g.to)}层</b>` : '', g.mark ? `得<b>${UNITS[g.mark].name}灵印</b>，可改易神通` : '', pending(s) ? '<b>有心法待悟</b>' : ''].filter(Boolean), end = kind === 'win' && name === '饕餮' && g.first;
-    return new Promise<void>((done) => {
-      const e = h('div', `result ${kind}`, `<div class="scroll"><div class="rod"></div><div class="body"><em class="chop">${T[0]}</em><h2>${end ? '第一境，破' : T[1]}</h2><p>${end ? '饕餮伏诛，招摇山云开雾散。前路玉山雪岭，尚待来日；山中戾气复聚，亦可再试锋芒。' : T[2]}</p>${gains.length ? `<ul>${gains.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}${kind === 'lose' || g.to >= CAP ? '' : `<div class="bar"><i class="hp" style="width:${(s.xp / need(s.lv)) * 100}%"></i></div>`}</div><div class="rod"></div></div>`), x = h('button', 'btn', '<span>归山</span>');
-      x.onclick = () => { sfx.click(); e.classList.add('out'); setTimeout(() => e.remove(), 400); done(); }; e.querySelector('.body')!.append(x); document.body.append(e); x.focus();
+  // ---------- 所得 ----------
+  private scroll(cls: string, html: string) { const e = h('div', `result ${cls}`, html); this.modal++; this.on.opened(true); document.body.append(e); this.paint(e); return { e, end: () => { this.modal--; if (!this.isOpen) this.on.opened(false); e.classList.add('out'); setTimeout(() => e.remove(), 400); } }; }
+  /** 二选一。wear 表示当场佩上 */
+  choose(list: Offer[], head: string) {
+    return new Promise<{ o: Offer; wear: boolean }>((done) => {
+      const s = this.s, { e, end } = this.scroll('choose', `<div class="offer"><h2>${head}</h2><div class="opts"></div></div>`), box = e.querySelector('.opts')!; list.forEach((o, i) => {
+        const w = o.type === 'sword' ? SWORDS[o.id] : BAO[o.id], k = o.type === 'sword' ? SWORDS[o.id].art : BAO[o.id].skill, up = o.rank > 1, five = !elements(s).includes(k.el), c = h('article', `scroll e${k.el}`, `<div class="rod"></div><div class="body"><div class="icon big"><i data-f="${o.id}"></i></div><h2>${w.name}${seal(k.el, EL[k.el])}</h2><p class="note">${up ? `升为${['', '初品', '二品', '三品', '四品', '极品'][o.rank]}，威力再加 12%` : o.type === 'sword' ? '飞剑' : '法宝'}${five && !up ? ' · 补你所缺之行' : ''}</p><q>${w.text}</q><dl class="sks"><dt>${k.name}</dt><dd>${k.desc}</dd></dl><p class="spec"><span>灵力 <b>${WAIT(k.cost)}</b></span><span>调息 <b>${cn(k.cd)}息</b></span></p></div><div class="rod"></div>`), body = c.querySelector('.body')!, row = h('div', 'swap');
+        const go = (wear: boolean) => { sfx.metal(); end(); done({ o, wear }); }, b = h('button', 'btn', `<span>${up ? '取之' : '佩带'}</span>`); b.onclick = () => go(!up); row.append(b); if (!up && !(o.type === 'bao' && s.bag.length < 2)) { const d = h('button', 'btn sm', '<span>先收着</span>'); d.onclick = () => go(false); row.append(d); } body.append(row); box.append(c); if (!i) b.focus();
+      }); this.paint(e);
     });
   }
+  /** 一阵小胜：不打断行走，题在画面上方，片刻自散 */
+  banner(ch: string, title: string, sub = '') { const e = h('section', 'banner', `<em>${ch}</em><div><h2>${title}</h2><p>${sub}</p></div>`); document.querySelectorAll('.banner').forEach((x) => x.remove()); document.body.append(e); setTimeout(() => e.remove(), 3400); }
+  gains(g: Gain) { return [g.xp ? `修为 <b>+${g.xp}</b>` : '', g.to > g.from ? `升至<b>${stageOf(g.to)}</b>` : '', g.mark ? `得<b>${PETS[g.mark].name}灵印</b>` : ''].filter(Boolean); }
+  /** 收服、斩恶、落败时的文书 */
+  result(kind: 'win' | 'seal' | 'lose', k: Stop, g: Gain, end = false) {
+    const f = FOES[k.head], s = this.s, tips = ['红痕起时先走开，走不开就闪身', '接着放相生的招，伤害便高出一半', '带「克」字的招先削护甲，破势后再倾力一击', '气血吃紧时，祭玉净瓶或唤有回复之能的灵兽', '起居中可开「随心」，由灵犀代为走位出招'];
+    const T = kind === 'seal' ? ['收', g.joined ? `${f.name}愿随你同行` : `再会${f.name}`, g.joined ? PETS[k.head].text : g.mark ? '情谊更深，得其灵印，可在册页中改易神通。' : '它绕你三匝，留下一缕清气。'] : kind === 'win' ? ['斩', end ? '天地重开' : `${f.name}伏诛`, end ? '混沌既破，清者为天，浊者为地。鹿鸣于桃溪，鳐飞于归墟，山海间万物各归其所。你收剑回望，来路已是千里江山。' : ['招摇山云开雾散。西望玉山，雪光隐隐。', '玉山钟磬复鸣。东海之外，有大壑名归墟。', '归墟潮平。天地尽处，尚有一团未分之气。', ''][k.realm]] : ['退', '灵力已竭', `灵兽衔衣，护你退出战圈。${tips[s.tally % tips.length]}。再战时有灵兽护持，气血更厚。`];
+    const gains = this.gains(g); if (kind === 'seal' && g.joined && s.team.includes(g.joined)) gains.push('已随你出阵'); if (pending(s)) gains.push('<b>有心法待悟</b>');
+    return new Promise<void>((done) => { const { e, end: shut } = this.scroll(kind, `<div class="scroll"><div class="rod"></div><div class="body">${kind === 'seal' ? face(k.head, 'big') : ''}<em class="chop">${T[0]}</em><h2>${T[1]}</h2><p>${T[2]}</p>${gains.length ? `<ul>${gains.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}${end ? '<p class="sub">山海御灵 · 终。此后四海可任意云游。</p>' : ''}</div><div class="rod"></div></div>`), x = h('button', 'btn', `<span>${kind === 'lose' ? '再战' : '继续'}</span>`); x.onclick = () => { sfx.click(); shut(); done(); }; e.querySelector('.body')!.append(x); x.focus(); });
+  }
   toast(t: string) { const e = h('p', 'toast', t); document.body.append(e); setTimeout(() => e.remove(), 3200); }
+
+  // ---------- 转场与题名 ----------
+  /** 云纸掩映，题上所往之处。返回揭开的函数 */
+  async cover(sign: string, name: string, sub = '') { const f = this.fade; f.innerHTML = `<div><em>${sign}</em><b>${name}</b><i></i><span>${sub}</span></div>`; f.classList.remove('off'); await new Promise((r) => setTimeout(r, 520)); return () => { f.classList.add('off'); }; }
+  /** 初入一境的题名 */
+  title(i: number) { const r = REALMS[i], e = h('section', 'title', `<small>${['第一境', '第二境', '第三境', '第四境'][i]}</small><h1>${r.name}</h1><p>${r.text}</p>`); document.body.append(e); setTimeout(() => e.remove(), 6200); }
 }

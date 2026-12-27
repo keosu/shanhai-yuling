@@ -4,8 +4,8 @@ import { V, canvasTex, merge, tint, tube } from '../render/geo';
 import type { View } from '../render/view';
 import { P, Particles, burst, rnd, spread } from './particles';
 import { clamp, lerp, smooth } from '../core/noise';
-import { ease, tw } from '../core/anim';
-import type { El } from '../core/battle';
+import { ease, tw, wait } from '../core/anim';
+import type { El } from '../core/data';
 
 /** 五行用色：主色、亮芯、深色。取矿物颜料的低饱和调子，亮度交给泛光 */
 export const HUE: Record<El, { c: number; hi: number; lo: number }> = {
@@ -13,7 +13,7 @@ export const HUE: Record<El, { c: number; hi: number; lo: number }> = {
 };
 
 // ---------- 发光面材质：一套着色器，按 uKind 分支，避免战斗中编译 ----------
-export const K = { ring: 0, pillar: 1, slash: 2, flow: 3, decal: 4, fire: 5, ribbon: 6, vortex: 7, orb: 8 } as const;
+export const K = { ring: 0, pillar: 1, slash: 2, flow: 3, decal: 4, fire: 5, ribbon: 6, vortex: 7, orb: 8, wave: 9, mark: 10 } as const;
 type U = { uKind: { value: number }; uMap: { value: THREE.Texture | null }; uC: { value: THREE.Color }; uH: { value: THREE.Color }; uK: { value: number }; uA: { value: number }; uAdd: { value: number }; uS: { value: number } };
 const white = canvasTex(2, 2, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 2, 2); });
 const VS = 'varying vec2 vU; varying vec3 vN; varying vec3 vE; void main(){ vU=uv; vec4 m=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vE=-m.xyz; gl_Position=projectionMatrix*m; }';
@@ -29,6 +29,11 @@ const FS = /* glsl */ `${GLSL_NOISE}
     else if(uKind==5){ float n=vn2(vec2(vU.x*4.+uS,vU.y*3.-T*4.))*.6+vn2(vec2(vU.x*9.,vU.y*7.-T*7.))*.4; float e=min(vU.x,1.-vU.x)*2.; a=smoothstep(vU.y*.85,vU.y*.85+.35,n+.28)*smoothstep(0.,.35,e); h=smoothstep(.65,0.,vU.y)*smoothstep(.2,.8,n+.2); a*=smoothstep(uK*1.2,uK*1.2-.3,vU.y); }
     else if(uKind==6){ float y=abs(vU.y*2.-1.), n=vn2(vec2(vU.x*9.-T*5.+uS,vU.y*4.)); a=(1.-smoothstep(.25,1.,y))*pow(vU.x,1.3)*mix(1.,smoothstep(.15,.65,n+vU.x*.3),.6); h=(1.-smoothstep(0.,.45,y))*vU.x; }
     else if(uKind==7){ vec2 p=vU*2.-1.; float r=length(p), an=atan(p.y,p.x), s=an*2.+log(r+.05)*4.6+T*7.; float n=.5+.5*sin(s+vn2(p*4.)*2.2); a=smoothstep(1.,.55,r)*mix(smoothstep(.35,.85,n),1.,smoothstep(.42,.2,r)); h=smoothstep(.55,.95,n)*smoothstep(.18,.5,r)*smoothstep(1.,.5,r); tc=mix(vec3(.02,.015,.03),vec3(1.),smoothstep(.12,.55,r)); }
+    else if(uKind==9){ float n=vn2(vec2(vU.x*22.,vU.y*7.-T*4.5))*.55+vn2(vec2(vU.x*46.+uS,vU.y*12.-T*8.))*.45, y=vU.y, ed=smoothstep(0.,.16,vU.x)*smoothstep(1.,.84,vU.x); float foam=smoothstep(.72,.98,y+n*.26-.08); a=(.34+.4*smoothstep(.3,.75,n)*(1.-y*.4)+foam*.7)*ed*smoothstep(0.,.10,y)*(1.-uK*uK); h=foam*.9+smoothstep(.66,.86,n)*.45; }
+    else if(uKind==10){ // 朱砂痕：uS 为形状 0 圆 1 长条 2 扇（uAdd 之外另借 uH 作边色），uK 为蓄势进度
+      vec2 p=vU*2.-1.; float d,g,edge; if(uS<.5){ d=length(p); g=d; edge=1.-d; } else if(uS<1.5){ g=vU.y; edge=min(min(vU.x,1.-vU.x)*uH.b*2.,min(vU.y,1.-vU.y)*uH.g*2.); d=0.; } else { d=length(p); float an=abs(atan(p.x,-p.y)); g=d; edge=min(1.-d,(uH.b-an)*d); }
+      if(edge<0.) discard; float n=vn2(vU*vec2(26.,26.)+3.)*.6+vn2(vU*70.)*.4, line=smoothstep(.0,.012,edge)*smoothstep(.075,.03,edge+n*.03); float fill=smoothstep(uK+.02,uK-.05,g), head=smoothstep(.10,0.,abs(g-uK))*step(.02,uK);
+      a=.13+line*.85+fill*(.24+.18*smoothstep(.4,.7,n))+head*.45; a*=smoothstep(0.,.05,uK+.03); h=0.; gl_FragColor=vec4(uC*(.75+line*.5+head*.9)*clamp(a*uA,0.,1.),clamp(a*uA,0.,1.)*(1.-uAdd)); return; }
     else { float f=1.-abs(normalize(vN).z), n=vn3(vec3(vU*7.,T*1.6)); a=.32+pow(f,1.6)*.8+smoothstep(.62,.8,n)*.3; h=pow(f,3.)+smoothstep(.7,.85,n)*.5; }
     a=clamp(a*uA,0.,1.); if(a<.004) discard; vec3 c=mix(uC,uH,clamp(h,0.,1.))*tc; gl_FragColor=vec4(c*a,a*(1.-uAdd));
   }`;
@@ -63,6 +68,11 @@ const glyph = (ch: string) => canvasTex(256, 256, (c) => { ink(c, 256); circ(c, 
 /** 朱砂符 */
 const talisman = () => canvasTex(128, 256, (c) => { const g = c.createLinearGradient(0, 0, 128, 256); g.addColorStop(0, '#f2dc9c'); g.addColorStop(1, '#e2c478'); c.fillStyle = g; c.fillRect(6, 4, 116, 248); c.strokeStyle = c.fillStyle = '#a8321f'; c.lineWidth = 3; c.strokeRect(13, 11, 102, 234); c.font = `700 34px ${FONT}`; c.textAlign = 'center'; c.fillText('敕令', 64, 48); c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(64, 60); c.lineTo(64, 84); for (let i = 0; i < 5; i++) c.bezierCurveTo(i % 2 ? 24 : 104, 90 + i * 22, i % 2 ? 24 : 104, 104 + i * 22, 64, 110 + i * 22); c.stroke(); c.font = `700 30px ${FONT}`; c.fillText('封', 64, 236); });
 
+/** 龟裂：自中心放射，枝节渐细 */
+const crack = () => canvasTex(512, 512, (c) => { ink(c); const R = (i: number) => { const x = Math.sin(i * 91.7) * 9631.3; return x - Math.floor(x); }; let id = 0; const br = (x: number, y: number, a: number, L: number, w: number) => { if (L < 14 || w < 0.8) return; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); for (let i = 0; i < 4; i++) { a += (R(++id) - 0.5) * 0.9; x += Math.cos(a) * L * 0.25; y += Math.sin(a) * L * 0.25; c.lineTo(x, y); } c.stroke(); br(x, y, a + (R(++id) - 0.5) * 0.7, L * 0.72, w * 0.68); if (R(++id) > 0.25) br(x, y, a + (R(++id) > 0.5 ? 0.8 : -0.8), L * 0.55, w * 0.55); }; for (let i = 0; i < 9; i++) br(0, 0, (i / 9) * 6.283 + R(i) * 0.4, 96 + R(i * 3) * 40, 13); c.beginPath(); c.arc(0, 0, 20, 0, 7); c.fill(); });
+/** 焦痕与湿痕：边缘不齐的墨团 */
+const blot = () => canvasTex(256, 256, (c) => { c.translate(128, 128); const R = (i: number) => { const x = Math.sin(i * 57.3) * 7331.7; return x - Math.floor(x); }; for (let i = 0; i < 90; i++) { const a = R(i) * 6.283, d = R(i * 3) ** 0.6 * 84, r = 14 + R(i * 7) * 26, g = c.createRadialGradient(Math.cos(a) * d, Math.sin(a) * d, 0, Math.cos(a) * d, Math.sin(a) * d, r); g.addColorStop(0, 'rgba(255,255,255,.34)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(-128, -128, 256, 256); } });
+
 // ---------- 生长材质：沿 uv.y 长出，梢部收细 ----------
 function growMat(sharp: { value: number }) {
   const m = toon({ vertexColors: true, rim: 0.4, side: THREE.DoubleSide }), prev = m.onBeforeCompile;
@@ -70,10 +80,17 @@ function growMat(sharp: { value: number }) {
   m.customProgramCacheKey = () => 'toon-grow'; return m;
 }
 
+/** 龙首：吻、角、鬃、须，面朝 +z */
+function dragonHead() {
+  const cn = (r: number, h: number, rx: number, ry: number, x: number, y: number, z: number, n = 5) => new THREE.ConeGeometry(r, h, n).translate(0, h / 2, 0).rotateX(rx).rotateY(ry).translate(x, y, z), gs: THREE.BufferGeometry[] = [new THREE.SphereGeometry(0.46, 14, 10).scale(1, 0.82, 1.1), new THREE.SphereGeometry(0.32, 12, 8).scale(1, 0.62, 1.5).translate(0, -0.02, 0.62), new THREE.SphereGeometry(0.24, 10, 8).scale(1, 0.42, 1.5).rotateX(0.32).translate(0, -0.32, 0.5), new THREE.SphereGeometry(0.15, 8, 6).translate(0, 0.12, 1.0)];
+  for (const s of [-1, 1]) { gs.push(tube([V(s * 0.2, 0.3, -0.1), V(s * 0.34, 0.68, -0.45), V(s * 0.3, 0.86, -0.95), V(s * 0.42, 1.12, -1.25)], [0.09, 0.075, 0.05, 0.012], { seg: 12, rad: 6 }), tube([V(s * 0.33, 0.7, -0.5), V(s * 0.6, 0.92, -0.62)], [0.05, 0.01], { seg: 4, rad: 5 }), tube([V(s * 0.2, 0.0, 1.0), V(s * 0.62, 0.2, 1.05), V(s * 0.95, -0.05, 0.4), V(s * 1.15, 0.1, -0.5)], [0.035, 0.03, 0.022, 0.005], { seg: 16, rad: 5 }), new THREE.SphereGeometry(0.11, 8, 6).translate(s * 0.3, 0.2, 0.3), cn(0.06, 0.2, Math.PI, 0, s * 0.14, -0.1, 0.92)); for (let i = 0; i < 5; i++) gs.push(cn(0.13, 0.85 - i * 0.07, -1.35 - i * 0.12, s * (0.35 + i * 0.24), s * (0.2 + i * 0.05), 0.24 - i * 0.16, -0.15)); }
+  for (let i = 0; i < 4; i++) gs.push(cn(0.12, 0.8, -1.0 - i * 0.2, 0, 0, 0.32 - i * 0.02, -0.05 - i * 0.12)); return merge(gs);
+}
+const Y0 = V(0, 1, 0);
 type Tick = (dt: number, t: number) => boolean | void;
 export class Effects {
   private ticks = new Set<Tick>(); private camP = new THREE.Vector3();
-  readonly tex = { feng: bagua('封'), qi: EL5.map(bagua), arena: arena(), glyph: EL5.map(glyph), fu: talisman() };
+  readonly tex = { feng: bagua('封'), qi: EL5.map(bagua), arena: arena(), glyph: EL5.map(glyph), fu: talisman(), crack: crack(), blot: blot() };
   private plane = new THREE.PlaneGeometry(2, 2); private flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2); private tubeG = new THREE.CylinderGeometry(0.8, 1, 1, 40, 1, true).translate(0, 0.5, 0); private sph = new THREE.IcosahedronGeometry(1, 4);
   private solid = toon({ vertexColors: true, rim: 0.5 }); private solidGlow = toon({ vertexColors: true, rim: 0.6, emissive: 0xffffff, emissiveIntensity: 0.18 });
   constructor(public scene: THREE.Scene, public view: View, public fx: Particles) {}
@@ -130,14 +147,52 @@ export class Effects {
     const grow = { value: 0 }, m = growMat(grow), e = this.add(merge(leaves), m); e.castShadow = true;
     return { grow: (k: number) => { grow.value = k; }, end: async (d = 0.35) => { await tw(d, (k) => { grow.value = 1 - k; }, ease.in); this.drop(e, true); m.dispose(); }, tip: () => cv.getPoint(clamp(grow.value)), curve: cv };
   }
-  /** 破土而出的尖刺或竹笋。kind 决定形体 */
-  spike(at: THREE.Vector3, h: number, r: number, kind: 'bamboo' | 'metal' | 'rock', lean = 0, yaw = Math.random() * 6.28) {
-    let gs: THREE.BufferGeometry[];
-    if (kind === 'bamboo') { gs = []; const n = 5; for (let i = 0; i < n; i++) { const a = r * (1 - i * 0.14), L = h / n; gs.push(tint(i === n - 1 ? new THREE.ConeGeometry(a, L * 1.5, 10).translate(0, L * (i + 0.75), 0) : new THREE.CylinderGeometry(a * 0.94, a, L * 0.94, 10).translate(0, L * (i + 0.5), 0), 0x7da05c, 0xb9cf86), tint(new THREE.CylinderGeometry(a * 1.1, a * 1.1, L * 0.07, 10).translate(0, L * i, 0), 0xe0e4b0)); if (i > 1) for (const s of [-1, 1]) gs.push(tint(new THREE.SphereGeometry(1, 6, 4).scale(h * 0.02, h * 0.006, h * 0.11).translate(0, 0, h * 0.12).rotateX(-0.35).rotateY(s * 1.4 + i).translate(0, L * i, 0), 0x86ab66)); } }
+  private spikes: Partial<Record<'bamboo' | 'metal' | 'rock' | 'ice', THREE.BufferGeometry>> = {};
+  private spikeGeo(kind: 'bamboo' | 'metal' | 'rock' | 'ice') {
+    let gs: THREE.BufferGeometry[]; const h = 1, r = 0.12;
+    if (kind === 'bamboo') { gs = []; const n = 5; for (let i = 0; i < n; i++) { const a = r * (1 - i * 0.14), L = h / n; gs.push(tint(i === n - 1 ? new THREE.ConeGeometry(a, L * 1.5, 10).translate(0, L * (i + 0.75), 0) : new THREE.CylinderGeometry(a * 0.94, a, L * 0.94, 10).translate(0, L * (i + 0.5), 0), 0x7da05c, 0xb9cf86), tint(new THREE.CylinderGeometry(a * 1.1, a * 1.1, L * 0.07, 10).translate(0, L * i, 0), 0xe0e4b0)); if (i > 1) for (const s of [-1, 1]) gs.push(tint(new THREE.SphereGeometry(1, 6, 4).scale(h * 0.03, h * 0.006, h * 0.11).translate(0, 0, h * 0.12).rotateX(-0.35).rotateY(s * 1.4 + i).translate(0, L * i, 0), 0x86ab66)); } }
     else if (kind === 'metal') gs = [tint(new THREE.ConeGeometry(r, h, 4).scale(1, 1, 0.42).translate(0, h / 2, 0), 0xa08048, 0xfaeec4), tint(new THREE.ConeGeometry(r * 0.6, h * 0.55, 4).scale(1, 1, 0.45).rotateZ(-0.42).translate(r * 0.9, h * 0.24, 0), 0x94743f, 0xe8d08c)];
-    else gs = [tint(new THREE.ConeGeometry(r, h, 5).translate(0, h / 2, 0), 0x6d6a60, 0xc2baa2)];
-    const e = this.add(merge(gs), kind === 'metal' ? this.solidGlow : this.solid, at); e.castShadow = true; e.rotation.set(0, yaw, 0); e.rotateZ(lean); e.scale.set(1, 0.001, 1);
-    return { e, up: (d = 0.18) => tw(d, (k) => { e.scale.set(0.6 + 0.4 * k, Math.max(0.001, k), 0.6 + 0.4 * k); }, ease.over), end: async (d = 0.4) => { await tw(d, (k) => { e.position.y = at.y - k * h * 1.1; }, ease.in); this.drop(e, true); } };
+    else if (kind === 'ice') gs = [tint(new THREE.ConeGeometry(r, h, 6).translate(0, h / 2, 0), 0x4f93b8, 0xeafcff), tint(new THREE.ConeGeometry(r * 0.6, h * 0.6, 6).rotateZ(-0.36).translate(r * 0.8, h * 0.26, 0), 0x4f93b8, 0xd8f4ff), tint(new THREE.ConeGeometry(r * 0.5, h * 0.42, 6).rotateX(0.4).translate(0, h * 0.18, r * 0.8), 0x4f93b8, 0xd8f4ff)];
+    else gs = [tint(new THREE.ConeGeometry(r, h, 5).translate(0, h / 2, 0), 0x6d6a60, 0xc2baa2), tint(new THREE.ConeGeometry(r * 0.7, h * 0.55, 5).rotateZ(0.3).translate(-r * 0.7, h * 0.24, 0), 0x625f56, 0xb0a890)];
+    return merge(gs);
+  }
+  /** 破土而出的尖刺或竹笋。几何共用，靠缩放变化 */
+  spike(at: THREE.Vector3, h: number, r: number, kind: 'bamboo' | 'metal' | 'rock' | 'ice', lean = 0, yaw = Math.random() * 6.28) {
+    const e = this.add((this.spikes[kind] ??= this.spikeGeo(kind)), kind === 'metal' || kind === 'ice' ? this.solidGlow : this.solid, at), w = r / 0.12; e.castShadow = true; e.rotation.set(0, yaw, 0); e.rotateZ(lean); e.scale.set(w, 0.001, w);
+    return { e, up: (d = 0.18) => tw(d, (k) => { const q = w * (0.6 + 0.4 * k); e.scale.set(q, Math.max(0.001, k * h), q); }, ease.over), end: async (d = 0.4) => { const y = e.position.y; await tw(d, (k) => { e.position.y = y - k * h * 1.1; }, ease.in); this.drop(e); } };
+  }
+  /** 贴地印痕：龟裂、焦痕、水渍，缓缓淡去 */
+  scar(at: THREE.Vector3, r: number, tex: THREE.Texture, c: number, o: { hi?: number; add?: number; bright?: number; hold?: number; fade?: number } = {}) {
+    const m = glowMat(K.decal, c, { hi: o.hi ?? c, map: tex, add: o.add ?? 0, bright: o.bright ?? 1 }), e = this.add(this.flat, m, at.clone().add(V(0, 0.05 + Math.random() * 0.02, 0))); e.renderOrder = 6; e.rotation.y = Math.random() * 6.28; e.scale.setScalar(r); void tw(0.16, (k) => { m.uniforms.uK.value = k; }, ease.out); void wait(o.hold ?? 0.9).then(() => tw(o.fade ?? 0.8, (k) => { m.uniforms.uA.value = 1 - k; })).then(() => this.drop(e));
+  }
+  /** 预警朱砂痕。w：长条为宽，扇形为张角 */
+  mark(k: 'circle' | 'line' | 'cone', r: number, w: number, c: number, faint = false) {
+    const m = glowMat(K.mark, c, { bright: 1.25, add: 0.3 }), g = k === 'line' ? this.strip : this.flat, e = this.add(g, m); e.renderOrder = 8; m.uniforms.uS.value = k === 'circle' ? 0 : k === 'line' ? 1 : 2; m.uniforms.uA.value = faint ? 0.4 : 0.9;
+    if (k === 'line') { e.scale.set(w, 1, r); m.uniforms.uH.value.setRGB(0, r / 2, w / 2); } else { e.scale.set(r, 1, r); if (k === 'cone') m.uniforms.uH.value.setRGB(0, 0, w / 2); }
+    return { e, m, end: () => this.drop(e) };
+  }
+  private strip = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, 0.5);
+
+  /** 游龙：头随 path(k)，身躯依次相随。k 可超过 1，龙身便尽数穿出 */
+  serpent(path: (k: number) => THREE.Vector3, r: number, len: number, c: number, o: { hi?: number; n?: number; head?: boolean; bright?: number; wob?: number } = {}) {
+    const n = o.n ?? 38, R = 9, g = new THREE.BufferGeometry(), p = new Float32Array((n + 1) * (R + 1) * 3), nn = new Float32Array(p.length), u = new Float32Array((n + 1) * (R + 1) * 2), id: number[] = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= R; j++) { const q = i * (R + 1) + j; u.set([(j / R) * 2, (i / n) * 2.4], q * 2); if (i < n && j < R) id.push(q, q + 1, q + R + 1, q + 1, q + R + 2, q + R + 1); }
+    const pa = new THREE.BufferAttribute(p, 3), na = new THREE.BufferAttribute(nn, 3); pa.setUsage(THREE.DynamicDrawUsage); na.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', pa); g.setAttribute('normal', na); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.setIndex(id);
+    const m = glowMat(K.flow, c, { hi: o.hi, add: 0.4, bright: o.bright ?? 1.35 }), e = this.add(g, m); m.uniforms.uK.value = 9; m.uniforms.uS.value = -9; const hm = glowMat(K.orb, c, { hi: o.hi, add: 0.25, bright: (o.bright ?? 1.35) * 1.05, side: THREE.DoubleSide }), hd = o.head === false ? null : this.add((this.dragonG ??= dragonHead()), hm); if (hd) hd.scale.setScalar(0.01);
+    const P = V(0, 0, 0), T = V(0, 0, 0), S = V(0, 0, 0), U = V(0, 0, 0), seed = Math.random() * 9;
+    const at = (k: number) => path(Math.max(0, Math.min(1, k)));
+    return {
+      head: hd, m, hm, move: (k: number, t = k * 6) => {
+        for (let i = 0; i <= n; i++) { const q = k - (i / n) * len, on = q > 0.002 && q < 1.0; P.copy(at(q)); T.copy(at(q + 0.012)).sub(at(q - 0.012)); if (T.lengthSq() < 1e-8) T.set(0, 1, 0); T.normalize(); S.crossVectors(Math.abs(T.y) > 0.95 ? V(1, 0, 0) : Y0, T).normalize(); U.crossVectors(T, S); const f = i / n, w = on ? r * (0.72 + 0.42 * Math.sin(Math.min(1, f * 2.6) * 1.57)) * (1 - f ** 1.6) * smooth(0, 0.05, q) : 0, wob = Math.sin(f * 11 - t * 5 + seed) * r * (o.wob ?? 0.9) * f; P.addScaledVector(S, wob);
+          for (let j = 0; j <= R; j++) { const a = (j / R) * 6.28319, cx = Math.cos(a), sy = Math.sin(a), z = (i * (R + 1) + j) * 3, fin = 1 + 0.55 * Math.max(0, sy) ** 12; nn[z] = S.x * cx + U.x * sy; nn[z + 1] = S.y * cx + U.y * sy; nn[z + 2] = S.z * cx + U.z * sy; p[z] = P.x + nn[z] * w * fin; p[z + 1] = P.y + nn[z + 1] * w * fin; p[z + 2] = P.z + nn[z + 2] * w * fin; } }
+        pa.needsUpdate = na.needsUpdate = true; if (hd) { const a = at(Math.min(k, 1)); hd.position.copy(a); T.copy(at(Math.min(k, 1) + 0.0)).sub(at(Math.min(k, 1) - 0.02)); if (T.lengthSq() > 1e-8) hd.lookAt(a.clone().add(T)); hd.scale.setScalar(k > 1.0 ? Math.max(0.01, r * 2.1 * (1 - (k - 1) * 9)) : r * 2.1 * smooth(0, 0.06, k)); }
+      }, fade: (a: number) => { m.uniforms.uA.value = hm.uniforms.uA.value = a; }, end: () => { this.drop(e, true); if (hd) this.drop(hd); else hm.dispose(); },
+    };
+  }
+  private dragonG: THREE.BufferGeometry | null = null;
+  /** 浪墙：卷曲的水面，沿 dir 推进 */
+  wall(w: number, h: number, c: number, hi: number) {
+    const nx = 36, ny = 14, p: number[] = [], u: number[] = [], id: number[] = []; for (let i = 0; i <= nx; i++) { const x = i / nx - 0.5, ed = (1 - (2 * Math.abs(x)) ** 5) * (0.86 + 0.14 * Math.sin(i * 1.3) * Math.sin(i * 0.47 + 1)); for (let j = 0; j <= ny; j++) { const t = j / ny, a = t * 2.5, z = -Math.cos(a * 0.75) * 0.55 + t * t * 0.75 - x * x * 2.6; p.push(x * w, Math.sin(Math.min(1.57, a * 0.72)) * h * (0.25 + 0.75 * ed) * (t > 0.8 ? 1 - (t - 0.8) * 0.9 : 1), z * h * 0.55); u.push(i / nx, t); if (i < nx && j < ny) { const q = i * (ny + 1) + j; id.push(q, q + ny + 1, q + 1, q + 1, q + ny + 1, q + ny + 2); } } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(id); g.computeVertexNormals(); const m = glowMat(K.wave, c, { hi, add: 0.15, bright: 1.15 }), e = this.add(g, m); return { e, m, end: () => this.drop(e, true) };
   }
   mesh(gs: THREE.BufferGeometry[], glow = false) { const e = this.add(merge(gs), glow ? this.solidGlow : this.solid); e.castShadow = true; return e; }
 
@@ -158,7 +213,7 @@ export class Effects {
     const all: THREE.Object3D[] = Object.values(K).map((k) => { const e = this.add(this.plane, glowMat(k, 0xffffff, { map: this.tex.feng }), at); e.scale.setScalar(0.01); return e; });
     // 双面、单面各留一份不销毁，着色器程序便常驻
     const keep = [THREE.DoubleSide, THREE.FrontSide].map((side) => { const e = this.add(this.plane, glowMat(K.orb, 0xffffff, { side }), at); e.scale.setScalar(0.01); return e; });
-    for (const t of [this.tex.arena, this.tex.fu, ...this.tex.qi, ...this.tex.glyph]) { const e = this.add(this.plane, glowMat(K.decal, 0xffffff, { map: t }), at); e.scale.setScalar(0.01); all.push(e); }
+    for (const t of [this.tex.arena, this.tex.fu, this.tex.crack, this.tex.blot, ...this.tex.qi, ...this.tex.glyph]) { const e = this.add(this.plane, glowMat(K.decal, 0xffffff, { map: t }), at); e.scale.setScalar(0.01); all.push(e); }
     const g = tint(new THREE.SphereGeometry(0.01, 6, 4), 0xffffff); for (const m of [this.solid, this.solidGlow, growMat({ value: 0.5 })]) all.push(this.add(g, m, at)); return () => { all.forEach((o) => this.drop(o)); keep.forEach((o) => this.scene.remove(o)); };
   }
 }

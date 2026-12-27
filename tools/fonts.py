@@ -7,7 +7,7 @@ root = pathlib.Path(__file__).resolve().parent.parent; out = root / 'public' / '
 text = (root / 'index.html').read_text('utf8') + ''.join(p.read_text('utf8') for p in (root / 'src').rglob('*') if p.suffix in ('.ts', '.css'))
 strip = re.sub(r'/\*[\s\S]*?\*/|(?<![:"\'])//[^\n]*', '', text)  # 注释里的字不必带上
 han = sorted({c for c in strip if '\u3400' <= c <= '\u9fff'}); extra = [chr(i) for i in range(0x20, 0x7f)] + list('，。、：；·「」《》（）！？…—→×+−%　“”')
-ALLOW = {('yuling-brush.woff2', '鸮'), ('yuling-brush.woff2', '·')}  # 毛笔体原字库就没有这两个,只在正文(楷体)里出现
+ALLOW = {('yuling-brush.woff2', c) for c in '鸮·梼珰駮'}  # 毛笔体原字库没有这几个字，界面自动换用楷体
 def cmap(p): return set(TTFont(p).getBestCmap())
 if sys.argv[1] == '--check':
     bad = {n: [c for c in han + list('，。、：；·「」《》（）！？') if ord(c) not in cmap(out / n) and (n, c) not in ALLOW] for n in ('yuling-brush.woff2', 'yuling-kai.woff2')}

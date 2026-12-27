@@ -15,54 +15,68 @@ npm run build    # 类型检查 + 打包到 dist/
 
 ## 现状
 
-**已完成（第一境「招摇山」可从头玩到尾）**
+四境二十四关可从头玩到通关，通关后开放「云游」。
 
-- 探索：点地寻路、WASD、拖动转视角、滚轮或双指缩放、昼夜切换；首席灵兽随行；草、水、灯笼对走动有反应。
-- 战斗：五行生克、破势、意图预告、护灵、封灵；四种敌人（当康、毕方、文鳐、饕餮），四只可用灵兽。
-- 养成：十层修为、三重心法、四枚灵印、四选三组队、自动存档、重置。
-- 界面：立轴、册页、匾额、罗盘等古典样式，适配桌面、4:3 与手机横屏；竖屏提示横持。
-- 声音：全部由代码合成。
+- **场景**：十六种样貌、八种地形骨架，由元件按种子拼出，同一种样貌每次布局不同。第一境开场是手工布置的「招摇山」。
+- **战斗**：即时制。飞剑与灵兽自动出手，玩家走位、放招、封灵；开「随心」则全程代劳。败过的关卡再战有「护持」。
+- **飞剑与法宝**：五把飞剑、十件法宝、十只灵兽，各有成套特效；连满五行触发「五行轮转」。
+- **灵兽与敌人**：十只灵兽、四只恶兽、五种小妖，共十九个造型。
+- **奇遇**：宝匣、剑冢、灵泉、古碑，各有一段开启演出。
+- **养成**：四十层、四重心法、灵印、品阶，自动存档，第一版存档可继承。
 
-**未完成**
+**已知不足**
 
-- 第二至四境（玉山、归墟、混沌）及其灵兽与恶兽：駮、狡、九尾狐、夫诸、乘黄、天狗，穷奇、梼杌、混沌。
-- 没有谱好的背景音乐：探索时只有山风与随机五声音阶拨弦，战斗时加一段循环鼓点；音效只做过「有声、不爆音」的自动检查。
-- 只在 Windows 的 Edge 上实测过。Safari、Firefox 与真手机未测。
+- 没有谱好的背景音乐，只有山风、随机五声音阶拨弦与战斗鼓点，全部由代码合成，没有请人听过。
+- 只在 Windows 的 Edge 上实测。Safari、Firefox 与真手机未测。
+- 第一境画面最重：开发机上 1080p 原始分辨率约 46–51 帧，瓶颈在像素填充，运行时会自动降分辨率。
+- 敌方身躯按种类缓存不释放，长时间游玩内存会涨到一个上限后停住。
 
 ## 目录
 
 ```
-src/core/        battle.ts 规则，progress.ts 成长与存档，anim.ts 动画时钟，path.ts 寻路
-src/world/       layout.ts 地图与可走区域，其余为地形、植被、建筑、天空、踩草涟漪
-src/render/      view.ts 镜头与后期，共享着色器，几何工具
-src/characters/  主角
-src/beasts/      kit.ts 骨架步态，wild.ts / wenyao.ts 各灵兽，roam.ts 野外游荡与随行
-src/battle/      stage.ts 站位与镜头，moves.ts 每一招的编排
-src/fx/          effects.ts 发光面，particles.ts 粒子，audio.ts 合成音效
-src/ui/          ornament.ts 纹样，folio.ts 册页图鉴结算，battle.ts 战斗界面，style.css
+src/core/        纯逻辑，不引用 three 与 DOM
+  data.ts          五行、飞剑、法宝、灵兽、敌人、招式、四境、心法的数据表
+  duel.ts          即时战斗规则；pilot.ts「随心」的走位
+  journey.ts       关卡与山门；progress.ts 成长、奖励、存档
+  anim.ts          动画时钟；path.ts 寻路
+src/world/       场景
+  site.ts          由（境、样貌、种子、类别）算出场景描述，纯数据
+  looks.ts         十六种样貌的配方：骨架、调色、天气、草木、标志物
+  layout.ts        高度与可走区域的查询；world.ts 装载与拆除
+  kit.ts species.ts buildings.ts flora.ts ground.ts air.ts mats.ts   元件与材质
+  portal.ts props.ts   山门与宝匣、剑、泉、碑
+src/beasts/      index.ts 的 makeBeast(id) 是唯一入口；kit.ts 基类，rig.ts / sdf.ts 建模工具，
+                 pets / fly / quad / boss / mobs 各造型，roam.ts 野外踱步与随行
+src/battle/      arena.ts 舞台与镜头，arts.ts 剑诀与法宝，spirits.ts 灵兽神通，foes.ts 敌招，ending.ts 封灵
+src/fx/          effects.ts 发光面，particles.ts 粒子，treasures.ts 剑与法宝模型，unveil.ts 奇遇演出，audio.ts 合成音效
+src/render/      view.ts 镜头、光照与后期，共享着色器，几何工具
+src/ui/          battle.ts 战斗界面，folio.ts 册页、卷轴、横幅，guide.ts 引路，ornament.ts 纹样，style.css
 src/main.ts      装配、输入、主循环
-tools/           测试、截图、性能、字体、发布脚本
+lab/             单看灵兽、场景、招式的开发页，不进发布包
+tools/           测试、检查、字体、发布脚本
 ```
 
 ## 约定
 
-- **规则与画面分离**。`core/battle.ts`、`core/progress.ts` 不得引用 three 或 DOM。规则产出事件 `Ev[]`，舞台逐个演出，界面只读规则状态。
-- **战斗没有随机数**。敌人按固定脚本出招，并提前亮出意图；加内容时别破坏这一点。
-- **演出用游戏时间**。用 `anim.ts` 的 `tw` / `wait`，不要用 `setTimeout`，否则测试推进不了，倍速也会失效。
-- **特效用完必须回收**。几何体与材质随特效一起释放，新招式写完跑一遍 `tools/soak.py`，几何体数量应当不涨。
-- **界面单位一律 rem**。根字号随窗口缩放（`style.css` 顶部），整套界面等比变化。
-- **按钮内容会重画，事件只认按钮本身**。`button * { pointer-events: none }` 不能去掉：否则按下瞬间内容被替换，浏览器会丢掉这次点击。
-- **中文用全角标点**，数字与按键前后随文。
-- **画风**：疏朗、低饱和的矿物色；路面与战场留空；角色不要占太大画面；新招式要有成套特效与声音。
-- 注释与文案用中文，变量名用英文。
+- **规则与画面分离**。`core/` 不得引用 three 或 DOM，且用带 `.ts` 后缀的导入，Node 才能直接跑测试。规则产出事件 `Ev[]`，舞台逐个演出，界面只读规则状态。
+- **规则与特效同一个时钟**。演出用 `anim.ts` 的 `tw` / `wait`，不要用 `setTimeout`；招式里用 `c.till(t)` 对齐伤害落点。
+- **随机都带种子**。同一存档必得同一关、同一场景。
+- **特效用完必须回收**。几何体与材质随特效一起释放，写完跑 `tools/soak.py`，「特效」一栏过关后应归零。
+- **大招推镜走 `arena.push`**。它保证镜头站得够远、偏在侧面，主角不会挡住敌人。
+- **界面单位一律 rem**，根字号随窗口缩放。
+- **按钮内容会重画，事件只认按钮本身**。`button * { pointer-events: none }` 不能去掉。
+- **画风**：疏朗、低饱和的矿物色；路面与战场留空；角色不要占太大画面；特效可以亮，但背景要压暗让位。
+- 注释与文案用中文、全角标点，变量名用英文。
 
-## 加一只灵兽
+## 加内容
 
-1. `core/battle.ts`：在 `UNITS` 加我方数据，在 `FOES` 加敌方数据与脚本，在 `MODS` 加两种灵印改法。
-2. `src/beasts/`：照 `wild.ts` 写造型类，继承 `Beast`。
-3. `src/battle/moves.ts`：加本命技、神通，以及作为敌人时的 攻/扫/蓄/击。
-4. `src/main.ts`：加入 `mine`、`beasts`、`wild`、`LORE` 与头像机位；`progress.ts` 的 `load` 白名单和 `goal` 也要补。
-5. 重跑字体子集（见下）、`balance.mjs` 和全部测试。
+**一种样貌**：在 `data.ts` 的 `REALMS` 登记名号，在 `looks.ts` 写配方，然后跑 `node --test tools/site.test.mjs`，用 `lab/world.html` 看几个种子。
+
+**一只灵兽**：`data.ts` 的 `PETS` 与 `FOES` 各加一条；在 `src/beasts/` 写造型并登记到 `index.ts`；在 `spirits.ts` 写神通。用 `/lab/beast.html?id=<编号>&live=1` 看。
+
+**一把剑或一件法宝**：`data.ts` 加数据，`treasures.ts` 加模型，`arts.ts` 加招式。用 `/lab/fight.html?sword=<编号>&baos=<编号>,<编号>&foe=<编号>` 看。
+
+加完都要重做字体子集（见下）。
 
 ## 检查
 
@@ -70,16 +84,14 @@ tools/           测试、截图、性能、字体、发布脚本
 
 | 命令 | 查什么 | 约需 |
 |---|---|---|
-| `node --test tools/battle.test.mjs tools/progress.test.mjs` | 规则与成长，26 项 | 1 秒内 |
-| `node tools/balance.mjs` | 各打法的胜率与回合数 | 11 秒 |
-| `python tools/fight.py <dangkang\|bifang\|wenyao\|taotie\|lose>` | 真实点击打完整场；界面与规则一致，每次点击都生效，特效回收 | 1 分钟内 |
-| `python tools/grow.py [截图目录] [网址]` | 收服、换阵、重载、升层、心法、灵印、昼夜、重置、坏档 | 1–2 分钟 |
-| `python tools/play.py` | 行走、寻路、步态、踩草、昼夜 | 1 分钟内 |
-| `python tools/soak.py [秒]` | 连战内存 | 50 秒 |
-| `python tools/perf.py`、`perf_battle.py [敌人]` | 帧率，**须单独运行** | 各 30 秒 |
-| `python tools/audio.py` | 每个音效有声且不削波 | 15 秒 |
-| `python tools/ui.py <目录> <宽x高> <画面…>` | 界面截图 | 每张数秒 |
-| `python tools/vfx.py <目录> <招式…>` | 把一招拍成连续画面 | 每招数秒 |
+| `node --test tools/rules.test.mjs` | 战斗、旅程、成长、存档，20 项 | 数秒 |
+| `node --test tools/site.test.mjs` | 每种样貌多个种子：路通、战场平、山门可达，19 项 | 45 秒 |
+| `python tools/play.py [网址]` | 真人式试玩：真实时间、只用键鼠，从开场到第二关；可对线上地址跑 | 1 分钟 |
+| `python tools/tour.py [0-3\|roam] [关数]` | 真实页面里随心打完一境，查报错与卡住 | 每境 40 秒 |
+| `python tools/looks.py [a\|b] [目录]` | 十六景各拍初到与交战 | 每半 40 秒 |
+| `python tools/soak.py [秒]` | 连走连战的资源增长 | 1 分钟 |
+| `python tools/perf.py [景 …]` | 帧率，**须单独运行** | 每景 15 秒 |
+| `node tools/balance.mjs`、`node tools/journey.sim.mjs` | 各打法胜率、整段旅程的难度曲线 | 数秒到一分钟 |
 
 同时开的浏览器不要超过三个。页面上的 `window.__g` 是调试入口：`__g.pause(true)` 停住主循环，`await __g.sim(秒)` 按固定步长推进。
 
@@ -90,11 +102,11 @@ tools/           测试、截图、性能、字体、发布脚本
 `public/fonts` 里是只含源码用字的子集。**新增文案后必须重做**，否则缺字会退回系统字体：
 
 ```sh
-python tools/fonts.py --check        # 有缺字则返回非零
-python tools/fonts.py <字体目录>      # 目录内需有 MaShanZheng.ttf 与 WenKai-Medium.ttf
+python -I tools/fonts.py --check        # 有缺字则返回非零
+python -I tools/fonts.py <字体目录>      # 目录内需有 MaShanZheng.ttf 与 WenKai-Medium.ttf
 ```
 
-原字体：[Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng)、[LXGW WenKai](https://github.com/lxgw/LxgwWenKai)，均为 SIL OFL 1.1。许可要求改过的字体不得沿用保留名，所以子集改名为 Yuling Brush / Yuling Kai，许可文件随字体一起发布，不要删。
+原字体：[Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng)、[LXGW WenKai](https://github.com/lxgw/LxgwWenKai)，均为 SIL OFL 1.1。许可要求改过的字体不得沿用保留名，所以子集改名为 Yuling Brush / Yuling Kai，许可文件随字体一起发布，不要删。毛笔体没有「梼、珰、駮、鸮」，这几个字自动换用楷体。
 
 ## 发布
 

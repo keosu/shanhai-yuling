@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { G, fadeable, patch } from '../render/shared';
+import { G, fadeable } from '../render/shared';
 import { V, box, canvasTex, merge, tint, tube } from '../render/geo';
+import { VC, keep } from './mats';
 import { ALTAR, BRIDGE, DECK, PAVILION, blockers, bridgeY, terrainH } from './layout';
 
 const RED = 0x9c4a3c, RED_D = 0x74352b, WOOD = 0x6b4e3a, STONE = 0xb4b1a4, STONE_D = 0x8b8a80, GOLD = 0xc9a660;
 const KAI = '"Yuling Brush","LXGW WenKai","STKaiti","KaiTi",serif';
 
-const vc = () => fadeable(new THREE.MeshLambertMaterial({ vertexColors: true }));
+/** 手工地图「招摇山」的建筑：亭、栈道、石桥、牌坊、石阶、祭坛 */
+const vc = () => VC;
 
 /** 筒瓦贴图：竖向瓦垄 + 横向叠瓦。 */
 const tileTex = canvasTex(64, 128, (c) => {
@@ -17,8 +19,9 @@ const tileTex = canvasTex(64, 128, (c) => {
   for (let y = 0; y < 128; y += 32) { c.fillStyle = 'rgba(5,35,45,.55)'; c.fillRect(0, y, 64, 4); c.fillStyle = 'rgba(225,245,238,.2)'; c.fillRect(12, y + 4, 40, 3); }
 });
 tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
-const roofMat = fadeable(new THREE.MeshLambertMaterial({ map: tileTex }));
-const underMat = fadeable(new THREE.MeshLambertMaterial({ color: 0x8a6048, emissive: 0x21140e, side: THREE.BackSide }));
+tileTex.userData.keep = true;
+const roofMat = keep(fadeable(new THREE.MeshLambertMaterial({ map: tileTex })));
+const underMat = keep(fadeable(new THREE.MeshLambertMaterial({ color: 0x8a6048, emissive: 0x21140e, side: THREE.BackSide })));
 
 /** 飞檐屋顶：每面由两个檐角与两个脊点撑起，屋面内凹、檐角起翘。 */
 function roof(corners: THREE.Vector3[], tops: THREE.Vector3[], lift: number, sag = 1.55) {
@@ -61,13 +64,11 @@ function roof(corners: THREE.Vector3[], tops: THREE.Vector3[], lift: number, sag
 }
 
 // ---------- 宫灯 ----------
-const glow: THREE.MeshBasicMaterial[] = [];
 const lampTex = canvasTex(128, 64, (c) => {
   c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 64);
   for (let i = 0; i < 12; i++) { c.fillStyle = 'rgba(120,10,0,.5)'; c.fillRect(i * 10.67, 0, 1.6, 64); }
 });
-const lampMat = new THREE.MeshBasicMaterial({ map: lampTex });
-glow.push(lampMat);
+const lampMat = keep(fadeable(new THREE.MeshBasicMaterial({ map: lampTex })));
 const lampGeo = new THREE.LatheGeometry([[0.1, -0.2], [0.2, -0.15], [0.25, 0], [0.2, 0.15], [0.1, 0.2]].map(([x, y]) => new THREE.Vector2(x, y)), 16);
 const lampTrim = merge([
   tint(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 12).translate(0, 0.22, 0), GOLD), tint(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 12).translate(0, -0.22, 0), GOLD),
@@ -93,7 +94,7 @@ const beamTex = canvasTex(512, 64, (c) => {
   c.strokeStyle = '#cfb27a'; c.lineWidth = 4; c.strokeRect(3, 4, 506, 56);
   for (let i = 0; i < 8; i++) { c.beginPath(); c.arc(32 + i * 64, 32, 14, 0, 7); c.stroke(); c.fillStyle = i % 2 ? '#b8624c' : '#e9d9ae'; c.beginPath(); c.arc(32 + i * 64, 32, 6, 0, 7); c.fill(); }
 });
-const beamMat = fadeable(new THREE.MeshLambertMaterial({ map: beamTex }));
+const beamMat = keep(fadeable(new THREE.MeshLambertMaterial({ map: beamTex })));
 
 function pavilion() {
   const g = new THREE.Group(), N = 6, parts: THREE.BufferGeometry[] = [], beams: THREE.BufferGeometry[] = [], y0 = PAVILION.y;
@@ -245,27 +246,12 @@ function lampPosts() {
   return g;
 }
 
-export function buildBuildings(scene: THREE.Scene) {
-  scene.add(pavilion(), deck(), bridge(), paifang(), stairs(), altar(), lampPosts());
-  // 灯光池：只有两盏真光源，始终照亮离主角最近的宫灯，数量恒定可避免昼夜切换时卡顿
-  const spots = [[PAVILION.x, 3.6, PAVILION.z, 15], [5, 4.2, -4, 12], [1.2, 3.2, 23.3, 9], [5.6, 3.2, 17.4, 9], [2.3, 3.2, 1.2, 9], [8.6, 4.6, -8.8, 9], [4.9, 6.6, -19.4, 11]].map(([x, y, z, d]) => ({ p: V(x, y, z), d }));
-  const lights = [0, 1].map(() => { const l = new THREE.PointLight(0xffb36a, 0, 12, 1.5); scene.add(l); return l; });
-  // 夜晚水面上的灯影
-  const refl = new THREE.Mesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), patch(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xff9a3c }), {
-    key: 'refl', fColor: 'float rr=length(vWP.xz-vec2(-11.,3.5)); diffuseColor.a=uNight*.34*smoothstep(4.4,.5,rr)*(.55+.45*vn2(vWP.xz*vec2(1.2,4.)+vec2(0.,uTime*.7)));',
-  }));
-  refl.position.set(-11, 0.04, 3.5); scene.add(refl);
-  const tmp = V(0, 0, 0);
+export const HOME_LIGHTS = [[PAVILION.x, 3.6, PAVILION.z, 15], [5, 4.2, -4, 12], [1.2, 3.2, 23.3, 9], [5.6, 3.2, 17.4, 9], [2.3, 3.2, 1.2, 9], [8.6, 4.6, -8.8, 9], [4.9, 6.6, -19.4, 11]].map(([x, y, z, d]) => ({ p: V(x, y, z), c: 0xffb36a, d }));
+/** 建成并返回每帧更新(宫灯摇曳，主角走过会带得一晃) */
+export function buildBuildings(root: THREE.Object3D) {
+  swing.length = 0; root.add(pavilion(), deck(), bridge(), paifang(), stairs(), altar(), lampPosts()); lampGeo.userData.keep = lampTrim.userData.keep = true; const tmp = V(0, 0, 0);
   return (t: number, night: number, speed: number) => {
-    swing.forEach((s, i) => { s.rotation.z = Math.sin(t * 1.3 + i * 1.7) * 0.06; s.rotation.x = Math.cos(t * 1.1 + i) * 0.04; });
     lampMat.color.setRGB(0.66 + night * 1.1, 0.16 + night * 0.68, 0.1 + night * 0.24);
-    const near = spots.map((s) => ({ s, d: s.p.distanceToSquared(G.uPlayer.value) })).sort((a, b) => a.d - b.d);
-    lights.forEach((l, i) => {
-      const s = near[i].s, moved = l.position.distanceToSquared(s.p) > 0.01, want = night * (7 + Math.sin(t * 5 + i * 2) * 0.35);
-      l.intensity = moved ? l.intensity * 0.8 : l.intensity + (want - l.intensity) * 0.12;
-      if (moved && l.intensity < 0.05) { l.position.copy(s.p); l.distance = s.d; }
-    });
-    // 主角走过，灯笼被带得一晃
-    swing.forEach((s) => { const q = s.userData as { v?: number; a?: number }; s.getWorldPosition(tmp); const d = Math.hypot(tmp.x - G.uPlayer.value.x, tmp.z - G.uPlayer.value.z); q.v = (q.v ?? 0) * 0.965 - (q.a ?? 0) * 0.05 + (d < 1.6 ? speed * 0.0022 * (1.6 - d) : 0); q.a = (q.a ?? 0) + q.v; s.rotation.x += q.a; });
+    swing.forEach((s, i) => { s.rotation.z = Math.sin(t * 1.3 + i * 1.7) * 0.06; s.rotation.x = Math.cos(t * 1.1 + i) * 0.04; const q = s.userData as { v?: number; a?: number }; s.getWorldPosition(tmp); const d = Math.hypot(tmp.x - G.uPlayer.value.x, tmp.z - G.uPlayer.value.z); q.v = (q.v ?? 0) * 0.965 - (q.a ?? 0) * 0.05 + (d < 1.6 ? speed * 0.0022 * (1.6 - d) : 0); q.a = (q.a ?? 0) + q.v; s.rotation.x += q.a; });
   };
 }

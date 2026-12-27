@@ -80,7 +80,7 @@ export const FOES: Record<string, Foe> = {
   // 恶兽
   taotie: F('taotie', '饕餮', 2, 3450, 17.6, 5, 2.6, 1.7, 'sweep slam bolts pull dash storm', { boss: true, text: '羊身人面，其目在腋下，虎齿人爪，其音如婴儿，是食人。', cite: '北山经，郭璞注为饕餮' }),
   qiongqi: F('qiongqi', '穷奇', 3, 3500, 18.0, 5, 3.4, 1.7, 'dash fan dash breath storm charge', { boss: true, text: '其状如虎，有翼，食人从首始。', cite: '海内北经' }),
-  taowu: F('taowu', '梼杌', 0, 4500, 22.5, 6, 3, 1.8, 'slam sweep charge rain nova beam', { boss: true, text: '状如虎而犬毛，长二尺，人面，虎足，猪口牙，搅乱荒中。', cite: '神异经' }),
+  taowu: F('taowu', '梼杌', 0, 4500, 20, 6, 3, 1.8, 'slam sweep charge rain nova beam', { boss: true, text: '状如虎而犬毛，长二尺，人面，虎足，猪口牙，搅乱荒中。', cite: '神异经' }),
   hundun: F('hundun', '混沌', 2, 4900, 21.4, 6, 2.6, 1.8, 'fan nova beam pull storm slam', { boss: true, text: '其状如黄囊，赤如丹火，六足四翼，浑敦无面目，是识歌舞。', cite: '西山经' }),
 };
 

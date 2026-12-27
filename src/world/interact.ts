@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { G } from '../render/shared';
 import { P, Particles, burst, rnd, spread } from '../fx/particles';
 import { rng } from '../core/noise';
-import { groundH, pathDist, terrainH } from './layout';
+import { groundH, onSite, pathDist, terrainH } from './layout';
+import { LOOKS } from './looks';
 
 /** 环境回应：草被踩倒再弹起、水面涟漪、脚步尘土与水花、惊飞的蝴蝶。 */
 export class Interact {
@@ -15,6 +16,8 @@ export class Interact {
       const m = new THREE.MeshLambertMaterial({ color: cols[i % 3], side: THREE.DoubleSide, emissive: cols[i % 3], emissiveIntensity: 0.15 }), g = new THREE.Group(), R = new THREE.Mesh(wing, m), L = new THREE.Mesh(wing, m); L.scale.x = -1; g.add(L, R); scene.add(g);
       const f = { g, l: L, r: R, home: new THREE.Vector3(), ph: r() * 9, calm: 0 }; this.rehome(f.home, 4 + r() * 12, 14 + r() * 12); g.position.copy(f.home); this.flies.push(f);
     }
+    // 换场景：草弹起，蝴蝶只在有花草的地方出现，并搬到路边
+    onSite.add((s) => { this.live.clear(); this.data.fill(0); this.tex.needsUpdate = true; const on = !!LOOKS[s.look]?.flies; for (const f of this.flies) { f.g.visible = on; if (on) { const a = Math.random() * 6.283, d = 3 + Math.random() * 14; this.rehome(f.home, s.field.x + Math.cos(a) * d, s.field.z + Math.sin(a) * d); f.g.position.copy(f.home); } } });
   }
   private rehome(h: THREE.Vector3, cx: number, cz: number) { for (let i = 0; i < 20; i++) { const x = cx + rnd(7), z = cz + rnd(7); if (terrainH(x, z) > 0.6) { h.set(x, terrainH(x, z) + 0.45 + Math.random() * 0.6, z); return; } } }
   press(x: number, z: number, r: number, amt = 1) {

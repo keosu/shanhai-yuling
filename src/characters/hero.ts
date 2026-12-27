@@ -186,14 +186,18 @@ export async function loadHero(scene: THREE.Scene) {
   const mw = measure('Walking_A'), mr = measure('Running_A');
   const loop = (n: string) => { const a = mixer.clipAction(clip(n)); a.play(); a.setEffectiveWeight(0); return a; };
   const idle = loop('Idle'), walk = loop('Walking_A'), run = loop('Running_A'); walk.timeScale = run.timeScale = 0; idle.timeScale = 0.75;
+  const LOWER = /^(root|hips|upperleg|lowerleg|foot|toes)/i, half = new Map<string, THREE.AnimationClip>(), upperOf = (n: string) => { let c = half.get(n); if (!c) { const o = clip(n); c = new THREE.AnimationClip(n + '_up', o.duration, o.tracks.filter((k) => !LOWER.test(k.name))); half.set(n, c); } return c; };
+  let upper = false, held: THREE.Mesh | null = null;
   let phase = 0, yaw = 0, turn = 0, shot: THREE.AnimationAction | null = null, shotW = 0, shotEnd = 0, lookY = 0, blinkT = 2, w = 0;
   const pv = V(0, 0, 0), sway = V(0, 0, 0), sv = V(0, 0, 0), sp = V(0, 0, 0), ssv = V(0, 0, 0), down = [true, true];
   const Y = V(0, 1, 0), hq = hb.quaternion.clone(), cq = cb.quaternion.clone();
   return {
     root, sword, gait: { walk: mw, run: mr },
     onStep: null as null | ((p: THREE.Vector3, speed: number) => void),
-    /** 一次性动作(施法、受击、欢呼) */
-    play(name: string, speed = 1) { shot?.stop(); shot = mixer.clipAction(clip(name)); shot.reset().setLoop(THREE.LoopOnce, 1); shot.clampWhenFinished = true; shot.timeScale = speed; shot.play(); shotEnd = shot.getClip().duration / speed; },
+    /** 换剑 */
+    setSword(m: THREE.Mesh) { sword.remove(held ?? blade); held = m; sword.add(m); },
+    /** 一次性动作(施法、受击、欢呼)。up 只动上半身，腿脚照走 */
+    play(name: string, speed = 1, up = false) { shot?.stop(); upper = up; shot = mixer.clipAction(up ? upperOf(name) : clip(name)); shot.reset().setLoop(THREE.LoopOnce, 1); shot.clampWhenFinished = true; shot.timeScale = speed; shot.play(); shotEnd = shot.getClip().duration / speed; },
     /** vel 为世界速度;look 为想看的方向(偏航),null 表示直视前方 */
     update(dt: number, t: number, vel: THREE.Vector3, targetYaw: number, look: number | null) {
       if (dt <= 0) return;
@@ -208,8 +212,8 @@ export async function loadHero(scene: THREE.Scene) {
       // 走跑混合，相位同步，步幅随速度
       const kr = smooth(2.1, 3.9, speed), mv = smooth(0.08, 0.9, speed), stride = lerp(mw.stride, mr.stride, kr);
       phase = (phase + (dt * speed) / Math.max(0.4, stride)) % 1; walk.time = phase * mw.D; run.time = phase * mr.D;
-      if (shot) { shotEnd -= dt; shotW = shotEnd > 0.18 ? Math.min(1, shotW + dt * 8) : Math.max(0, shotW - dt * 6); shot.setEffectiveWeight(shotW); if (shotEnd <= 0 && shotW <= 0) { shot.stop(); shot = null; } }
-      const b = 1 - shotW; idle.setEffectiveWeight(b * (1 - mv)); walk.setEffectiveWeight(b * mv * (1 - kr)); run.setEffectiveWeight(b * mv * kr);
+      if (shot) { shotEnd -= dt; shotW = shotEnd > 0.18 ? Math.min(1, shotW + dt * 8) : Math.max(0, shotW - dt * 6); shot.setEffectiveWeight(upper ? shotW * 9 : shotW); if (shotEnd <= 0 && shotW <= 0) { shot.stop(); shot = null; } }
+      const b = shot && !upper ? 1 - shotW : 1; idle.setEffectiveWeight(b * (1 - mv)); walk.setEffectiveWeight(b * mv * (1 - kr)); run.setEffectiveWeight(b * mv * kr);
       // 动画值未变时混合器不会重写骨骼，须先还原再叠加，否则转头会逐帧累加
       hb.quaternion.copy(hq); cb.quaternion.copy(cq); mixer.update(dt); hq.copy(hb.quaternion); cq.copy(cb.quaternion);
       // 目光先行，上身跟随

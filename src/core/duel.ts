@@ -3,7 +3,7 @@ import { BAO, FOES, MOVES, PETS, SWORDS, grow, ke, sheng, type El, type Fx, type
 /** 即时战斗规则。固定步长推进，不引用画面；画面只读状态、消化事件。 */
 export interface Setup {
   lv: number; hpUp?: number; sword: string; swordRank?: number; baos: string[]; baoRank?: Record<string, number>; team: string[]; mods?: Record<string, number>; arts?: string[];
-  waves: { id: string; lv: number; echo?: boolean; q?: number }[][]; field: { x: number; z: number; r: number }; at: { x: number; z: number }; seed?: number;
+  waves: { id: string; lv: number; echo?: boolean; q?: number; x?: number; z?: number }[][]; field: { x: number; z: number; r: number }; at: { x: number; z: number }; seed?: number;
 }
 export interface Slot { kind: 'sword' | 'bao' | 'pet'; id: string; skill: Skill; cd: number; k: number; pet: number }
 export interface Hero { x: number; z: number; hp: number; max: number; shield: number; inv: number; mercy: number; dash: number; dashCd: number; lock: number; combo: number; atk: number; ward: number; px: number; pz: number }
@@ -62,7 +62,7 @@ export class Duel {
     w.forEach((s, i) => {
       const d = FOES[s.id], g = grow(s.lv), a = a0 + (i - (w.length - 1) / 2) * 0.75, q = (s.echo ? 0.42 : 1) * (s.q ?? 1), max = Math.round(d.hp * g * q), rr = f.r * 0.42;
       ids.push(this.foes.length);
-      this.foes.push({ id: s.id, name: s.echo ? `${d.name}残影` : d.name, el: d.el, lv: s.lv, x: f.x + Math.sin(a) * rr, z: f.z + Math.cos(a) * rr, yaw: a0 + Math.PI, hp: max, max, armor: d.armor, armorMax: d.armor, atk: d.atk * g, r: 0.75 * d.size, speed: d.speed, boss: !!d.boss, mob: !!d.mob, echo: !!s.echo, tame: s.id in PETS && !s.echo, dead: false, brk: 0, stun: 0, immune: 0, bind: 0, slow: 0, burn: 0, script: d.script, i: Math.floor(this.rnd() * (d.boss ? 1 : 2)), rest: 1.3 + i * 0.9, wait: 0, cast: null, beam: 0, rush: null, phase: 0, spent: false, aim: HERO, turnT: 16 });
+      this.foes.push({ id: s.id, name: s.echo ? `${d.name}残影` : d.name, el: d.el, lv: s.lv, x: s.x ?? f.x + Math.sin(a) * rr, z: s.z ?? f.z + Math.cos(a) * rr, yaw: a0 + Math.PI, hp: max, max, armor: d.armor, armorMax: d.armor, atk: d.atk * g, r: 0.75 * d.size, speed: d.speed, boss: !!d.boss, mob: !!d.mob, echo: !!s.echo, tame: s.id in PETS && !s.echo, dead: false, brk: 0, stun: 0, immune: 0, bind: 0, slow: 0, burn: 0, script: d.script, i: Math.floor(this.rnd() * (d.boss ? 1 : 2)), rest: 1.3 + i * 0.9, wait: 0, cast: null, beam: 0, rush: null, phase: 0, spent: false, aim: HERO, turnT: 16 });
     });
     this.target = ids[0]; this.ev.push({ t: 'spawn', foes: ids, wave: this.wave });
   }
@@ -150,7 +150,7 @@ export class Duel {
     else if (mv.k === 'line' || mv.k === 'beam') zs.push(this.zone(f, key, { k: 'line', yaw, r: mv.r * (f.mob ? 0.7 : 1), w: mv.w! * big, t: T }));
     else if (mv.k === 'cone') zs.push(this.zone(f, key, { k: 'cone', yaw, r: mv.r * big, w: mv.w!, t: T }));
     else if (mv.k === 'bolts') { const n = mv.n!; for (let i = 0; i < n; i++) zs.push(this.zone(f, key, { k: 'line', yaw: yaw + (i - (n - 1) / 2) * (n > 4 ? 0.27 : 0.2), r: 9, w: 0.4, t: T, soft: true })); }
-    else for (let i = 0; i < mv.n!; i++) { const a = this.rnd() * 6.283, d = i ? 1.6 + this.rnd() * 5 : 0, [x, z] = inside(q.x + Math.sin(a) * d, q.z + Math.cos(a) * d); zs.push(this.zone(f, key, { k: 'circle', x, z, r: mv.r * (f.mob ? 0.8 : 1), t: T + i * 0.13 })); }
+    else for (let i = 0; i < mv.n!; i++) { let x = q.x, z = q.z, best = -1; for (let k = 0; k < 6 && i; k++) { const a = this.rnd() * 6.283, d = 1.6 + this.rnd() * 5.6, [u, v] = inside(q.x + Math.sin(a) * d, q.z + Math.cos(a) * d), gap = Math.min(...zs.map((o) => near(o, { x: u, z: v }))); if (gap > best) { best = gap; x = u; z = v; } } zs.push(this.zone(f, key, { k: 'circle', x, z, r: mv.r * (f.mob ? 0.8 : 1), t: T + i * 0.13 })); }
     f.cast = { key, mv, t: T, T, yaw, tx, tz, zones: zs }; this.ev.push({ t: 'wind', foe: this.foes.indexOf(f), key });
   }
   private land(f: FoeU) {

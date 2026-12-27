@@ -7,7 +7,10 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { G } from './shared';
 import { clamp, lerp } from '../core/noise';
 import { terrainH } from '../world/layout';
+import type { Pal } from '../world/looks';
 
+/** 压暗时天地趋近的深蓝黑 */
+const DEEP = new THREE.Color(0x0b1424);
 const mix = (a: number, b: number, t: number, out: THREE.Color) => out.set(a).lerp(new THREE.Color(b), t);
 
 /** 渲染器、光照、昼夜、后期与镜头。 */
@@ -60,10 +63,17 @@ export class View {
     const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(this.ratio); this.composer.setSize(w, h);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.grade.uniforms.uAsp.value = w / h;
   }
-  /** 昼夜与战斗雾共同决定光色 */
+  /** 当前场景的调色，由 world.load 写入 */
+  pal: Pal | null = null;
+  /** 场景调色、战斗雾与压暗共同决定光色。night 高出样貌自带昼夜的部分即为压暗 */
   light() {
-    const n = this.night, m = this.mist, f = this.fog;
-    G.uNight.value = n; G.uMist.value = m;
+    const n = this.night, m = this.mist, f = this.fog, n0 = this.pal?.night ?? 0, d = this.pal && n0 < 1 ? clamp((n - n0) / (1 - n0)) : 0;
+    G.uNight.value = n; G.uMist.value = m; G.uDusk.value = d;
+    if (this.pal) {
+      const p = this.pal; this.sun.color.set(p.sun[0]); this.sun.intensity = p.sun[1] * (1 - 0.6 * d); this.hemi.color.set(p.hemi[0]); this.hemi.groundColor.set(p.hemi[1]); this.hemi.intensity = p.hemi[2] * (1 - 0.45 * d);
+      f.color.set(p.fog[0]).lerp(new THREE.Color(p.mist), m * 0.85).lerp(DEEP, d * 0.9); G.uFogC.value.copy(f.color); f.near = lerp(p.fog[1], this.haze, m); f.far = lerp(p.fog[2], this.haze + 22, m);
+      this.bloom.strength = p.bloom[0] + m * 0.05 + d * 0.18; this.bloom.threshold = p.bloom[1]; return;
+    }
     mix(0xfff1dc, 0x9db4e8, n, this.sun.color); this.sun.intensity = lerp(2.55, 0.8, n);
     mix(0xcfe2e8, 0x3d5c96, n, this.hemi.color); mix(0x8a9a80, 0x18283c, n, this.hemi.groundColor); this.hemi.intensity = lerp(2.15, 1.05, n);
     mix(0xb9d3d2, 0x14293f, n, f.color); f.color.lerp(new THREE.Color(0xe4e9e2).lerp(new THREE.Color(0x1b3047), Math.min(1, n * 1.35)), m * 0.85); G.uFogC.value.copy(f.color);
@@ -100,7 +110,9 @@ export class View {
   /** 单独渲染某个物体为头像。沿用主场景的灯光，顺便完成其着色器编译 */
   portrait(o: THREE.Object3D, from: THREE.Vector3, at: THREE.Vector3, px = 200) {
     const r = this.renderer, rt = new THREE.WebGLRenderTarget(px, px, { samples: 4 }), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 60); cam.position.copy(from); cam.lookAt(at); cam.layers.set(1); o.traverse((c) => c.layers.enable(1)); this.scene.traverse((c) => { if ((c as THREE.Light).isLight) c.layers.enable(1); });
-    r.setRenderTarget(rt); r.setClearColor(0, 0); r.clear(); r.render(this.scene, cam); const b = new Uint8Array(px * px * 4); r.readRenderTargetPixels(rt, 0, 0, px, px, b); r.setRenderTarget(null); rt.dispose();
+    // 头像一律用晴昼的光，不随所在场景变色
+    const { sun, hemi, fog } = this, keep = [sun.color.getHex(), sun.intensity, hemi.color.getHex(), hemi.groundColor.getHex(), hemi.intensity, fog.near, fog.far, G.uNight.value, G.uMist.value]; sun.color.set(0xfff1dc); sun.intensity = 2.5; hemi.color.set(0xdfe8e8); hemi.groundColor.set(0xa09a88); hemi.intensity = 2.2; fog.near = 900; fog.far = 1000; G.uNight.value = G.uMist.value = 0;
+    r.setRenderTarget(rt); r.setClearColor(0, 0); r.clear(); r.render(this.scene, cam); sun.color.set(keep[0]); sun.intensity = keep[1]; hemi.color.set(keep[2]); hemi.groundColor.set(keep[3]); hemi.intensity = keep[4]; fog.near = keep[5]; fog.far = keep[6]; G.uNight.value = keep[7]; G.uMist.value = keep[8]; const b = new Uint8Array(px * px * 4); r.readRenderTargetPixels(rt, 0, 0, px, px, b); r.setRenderTarget(null); rt.dispose();
     const cv = document.createElement('canvas'); cv.width = cv.height = px; const c = cv.getContext('2d')!, im = c.createImageData(px, px), g = Uint8Array.from({ length: 256 }, (_, i) => { const x = i / 255; return 255 * (x < 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055); });
     for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) { const a = ((px - 1 - y) * px + x) * 4, d = (y * px + x) * 4; for (let k = 0; k < 3; k++) im.data[d + k] = g[b[a + k]]; im.data[d + 3] = b[a + 3]; } c.putImageData(im, 0, 0); return cv.toDataURL();
   }

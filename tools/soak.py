@@ -1,26 +1,14 @@
-"""连战泄漏检查:python tools/soak.py [秒数=50]。同一页面反复与饕餮开战至落败,逐场打印几何体、贴图、着色器、JS 堆与浏览器进程内存。"""
-import sys, time, subprocess, json
+"""连走连战的泄漏检查：python tools/soak.py [秒数=55]。同一页面随心云游，每过一关打印几何体、贴图、着色器、场景物体与 JS 堆。"""
+import sys, time, json
 from playwright.sync_api import sync_playwright
-budget = float(sys.argv[1]) if len(sys.argv) > 1 else 50
-STEP = """async()=>{let i=0; while(i<1500&&__g.ui.locked&&!document.querySelector('.result')){ await __g.sim(1/30); i+=2; }}"""
-PICK = """(turn)=>{const b=__g.battle; if(b.turn<=2) for(const [i,k] of [[1,1],[0,1],[2,1],[1,0],[0,0],[2,0]]) if(!b.why(i,!!k)) return `.unit:nth-child(${i+1}) .sk:nth-child(${k+1})`; return '.end'}"""
-def mem(ids):
-    o = subprocess.run(['powershell', '-NoProfile', '-Command', f"Get-Process -Id {','.join(map(str, ids))} -ErrorAction SilentlyContinue | Select-Object Id,PrivateMemorySize64 | ConvertTo-Json"], capture_output=True, text=True).stdout
-    r = json.loads(o or '[]'); return {d['Id']: d['PrivateMemorySize64'] / 1048576 for d in (r if isinstance(r, list) else [r])}
+budget = float(sys.argv[1]) if len(sys.argv) > 1 else 55
+SAVE = dict(v=2, lv=40, xp=0, hpUp=120, team=['bifang', 'bo', 'fuzhu'], owned=['lushu', 'bifang', 'bo', 'fuzhu', 'dangkang'], marks=[], mods={}, arts=['xu', 'feng', 'jian', 'zhou'], swords=dict(chixiao=5, canglang=5), sword='chixiao', baos=dict(fantian=5, bajiao=5, linglong=5), bag=['fantian', 'bajiao'], wins={}, phase='fight', trail=['open'], top=3, done=True, roam=True, best=0, tally=9, auto=True, mute=True, told=[], at=dict(realm=0, step=0, look='peach', kind='mobs', seed=3))
+STOP = """async()=>{const g=__g,s=g.save,k0=s.tally,at=s.at.step,t0=performance.now(); while(s.at.step===at&&performance.now()-t0<25000){ if(g.mode==='busy') await new Promise(r=>setTimeout(r,0)); const b=document.querySelector('.result:not(.out) .btn'); if(b){b.click();continue} if(g.book.isOpen){const m=document.querySelector('.tier.wait .mod'); m?m.click():g.book.close(); continue} if(g.mode==='walk'&&!g.route.length){ if(s.phase==='gate'){const q=g.world.gates[g.ahead[0].i]; if(q.on) g.go(q.x,q.z)} else {const f=s.phase==='fight'?g.world.site.field:g.world.site.find; g.go(f.x,f.z)} } if(g.duel) g.duel.auto=true; await g.sim(.25) } for(let i=0;i<60&&g.mode==='busy';i++){await g.sim(.1);await new Promise(r=>setTimeout(r,10))} return s.at.step>at }"""
 with sync_playwright() as p:
-    b = p.chromium.launch(channel='msedge', headless=True, args=['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc'])
-    pg = b.new_page(viewport={'width': 1600, 'height': 900}); err = []; pg.on('pageerror', lambda e: err.append(str(e)[:200])); pg.on('crash', lambda *_: err.append('CRASH'))
-    pg.goto('http://localhost:5173/'); pg.wait_for_function('window.__g', timeout=60000); pg.evaluate('__g.view.lockRatio=true;__g.pause(true)'); cdp = b.new_browser_cdp_session()
-    pg.evaluate('async()=>{__g.pos.set(7,__g.L.groundH(7,-20.5),-20.5);await __g.sim(1)}')
-    def row(n):
-        pg.evaluate('gc()'); r = pg.evaluate('(()=>{const i=__g.view.renderer.info;return [i.memory.geometries,i.memory.textures,i.programs.length,Math.round(performance.memory.usedJSHeapSize/1048576),__g.view.scene.children.length]})()')
-        ps = cdp.send('SystemInfo.getProcessInfo')['processInfo']; m = mem([q['id'] for q in ps]); t = {k: sum(m.get(q['id'], 0) for q in ps if q['type'] == k) for k in ('GPU', 'renderer')}
-        print(f"场次{n}: 几何体 {r[0]} 贴图 {r[1]} 着色器 {r[2]} 场景物体 {r[4]} JS堆 {r[3]}MB 显卡进程 {t['GPU']:.0f}MB 页面进程 {t['renderer']:.0f}MB", flush=True)
-    row(0); t0 = time.time(); n = 0; last = 0
+    b = p.chromium.launch(channel='msedge', headless=True, args=['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc']); pg = b.new_page(viewport={'width': 640, 'height': 360}); err = []; pg.on('pageerror', lambda e: err.append(str(e)[:200])); pg.on('crash', lambda *_: err.append('CRASH'))
+    pg.add_init_script(f"if(!sessionStorage.x){{sessionStorage.x=1;localStorage.setItem('shanhai-yuling',{json.dumps(json.dumps(SAVE))})}}"); pg.goto('http://localhost:5173/'); pg.wait_for_function('window.__g', timeout=60000); pg.evaluate('__g.pause(true)'); t0 = time.time(); n = 0; last = 0
     while time.time() - t0 + last < budget and not err:
-        s = time.time(); pg.evaluate("()=>{void __g.fight('taotie')}"); pg.wait_for_timeout(50); pg.evaluate(STEP)
-        for _ in range(60):
-            if pg.locator('.result').count(): break
-            pg.click('#battle ' + pg.evaluate(PICK), timeout=3000); pg.evaluate(STEP)
-        pg.wait_for_timeout(300); pg.click('.result button'); pg.evaluate('__g.sim(2)'); n += 1; row(n); last = time.time() - s
-    print('报错', err); b.close()
+        s = time.time(); ok = pg.evaluate(STOP); pg.evaluate('gc()'); r = pg.evaluate("(()=>{const g=__g,i=g.view.renderer.info;return [g.save.at.look,i.memory.geometries,i.memory.textures,i.programs.length,g.view.scene.children.length,Math.round(performance.memory.usedJSHeapSize/1048576),g.eff.busy,[...g.arena.pool.values()].reduce((a,l)=>a+l.length,0)]})()"); n += 1; last = time.time() - s
+        print(f'第{n}关后 {r[0]}: 几何体 {r[1]} 贴图 {r[2]} 着色器 {r[3]} 场景物体 {r[4]} JS堆 {r[5]}MB 特效 {r[6]} 缓存的敌方身躯 {r[7]} {last:.0f}s', '' if ok else '卡住', flush=True)
+        if not ok: err.append('卡住')
+    print('报错', err); b.close(); sys.exit(1 if err else 0)

@@ -15,6 +15,20 @@ export const G = {
   uTramp: { value: null as THREE.Texture | null },
   /** 水面涟漪:x, z, 起始时刻, 强度 */
   uRip: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) },
+  // 当前场景的调色(见 world/looks.ts，由 world/mats.ts 写入)
+  uRkA: { value: new THREE.Color(0x787f84) }, uRkB: { value: new THREE.Color(0xc8c5c0) },
+  /** 岩上苔或雪的两色与偏多程度 */
+  uCapA: { value: new THREE.Color(0x597c5b) }, uCapB: { value: new THREE.Color(0x8ea573) }, uCapK: { value: 0 },
+  /** 屋顶、摆件顶面的积雪或苔 */
+  uTopC: { value: new THREE.Color(0xffffff) }, uTopK: { value: 0 },
+  /** 水下光纹 */
+  uCaust: { value: 0 },
+  /** 场景里有没有水面：有则水线附近不作岩壁 */
+  uBed: { value: 1 },
+  /** 焦土裂隙的火光 */
+  uCrack: { value: 0 },
+  /** 施展大招时天地压暗的程度，与样貌自带的昼夜分开 */
+  uDusk: { value: 0 },
 };
 
 export const GLSL_NOISE = /* glsl */ `
@@ -33,18 +47,26 @@ float worley(vec2 p){ vec2 i=floor(p),f=fract(p); float d=1.; for(int y=-1;y<=1;
 
 /** 岩石着色：竖向皴纹 + 裂隙，朝上的面长青苔。 */
 export const GLSL_ROCK = /* glsl */ `
+uniform vec3 uRkA; uniform vec3 uRkB; uniform vec3 uCapA; uniform vec3 uCapB; uniform float uCapK;
 vec3 rockCol(vec3 wp, vec3 n, float mossBias){
   float streak=vn3(vec3(wp.x*1.1,wp.y*.10,wp.z*1.1));
   float fine=vn3(vec3(wp.x*3.4,wp.y*.42,wp.z*3.4)+11.);
   float grain=vn3(wp*2.6);
   float strata=vn3(vec3(wp.x*.12,wp.y*1.1,wp.z*.12)+5.);
   float t=streak*.5+fine*.28+grain*.12+strata*.10;
-  vec3 c=mix(vec3(.19,.215,.235),vec3(.58,.565,.53),smoothstep(.22,.74,t));
-  c=mix(c,vec3(.24,.32,.28),smoothstep(.55,.8,vn3(wp*vec3(.35,.12,.35)+21.))*.4);
-  float m=n.y+(vn3(wp*.55)-.5)*.75+(grain-.5)*.25+mossBias;
-  vec3 moss=mix(vec3(.10,.20,.105),vec3(.27,.37,.175),vn3(wp*.9+3.));
+  vec3 c=mix(uRkA,uRkB,smoothstep(.22,.74,t));
+  c=mix(c,mix(uRkA,uCapB,.62),smoothstep(.55,.8,vn3(wp*vec3(.35,.12,.35)+21.))*.4);
+  float m=n.y+(vn3(wp*.55)-.5)*.75+(grain-.5)*.25+mossBias+uCapK;
+  vec3 moss=mix(uCapA,uCapB,vn3(wp*.9+3.));
   return mix(c,moss,smoothstep(.42,.62,m));
 }
+`;
+
+/** 水下光纹：两层交叠的亮网 */
+export const GLSL_CAUST = /* glsl */ `
+uniform float uCaust;
+vec3 caust(vec3 wp, float ny){ if(uCaust<=0.) return vec3(0.); vec2 p=wp.xz*.55+wp.y*.2; float a=worley(p+vec2(uTime*.22,uTime*.13)), b=worley(p*1.3-vec2(uTime*.17,-uTime*.2)+7.);
+  return vec3(.55,.95,1.)*pow(clamp(a*.62+b*.55,0.,1.),4.)*uCaust*smoothstep(-.1,.8,ny)*.9; }
 `;
 
 /** 挡在镜头与主角之间的枝叶、梁柱以网点方式淡出。 */
@@ -89,11 +111,12 @@ export function patch<T extends THREE.Material>(mat: T, p: Patch): T {
   return mat;
 }
 
-export const rockMaterial = (moss = 0) =>
+export const rockMaterial = (moss = 0, fade = false) =>
   patch(new THREE.MeshLambertMaterial(), {
-    key: `rock${moss}`,
-    fPars: GLSL_ROCK,
-    fColor: `diffuseColor.rgb=rockCol(vWP,normalize(vWN),${moss.toFixed(2)});`,
+    key: `rock${moss}${fade}`,
+    fPars: GLSL_ROCK + GLSL_CAUST + (fade ? GLSL_FADE : ''),
+    fColor: `${fade ? 'occFade(vWP);' : ''}diffuseColor.rgb=rockCol(vWP,normalize(vWN),${moss.toFixed(2)});`,
+    fEnd: 'outgoingLight+=diffuseColor.rgb*caust(vWP,vWN.y);',
   });
 
 /** 给内置材质加上遮挡淡出。 */
@@ -112,8 +135,6 @@ export function deform<T extends THREE.Material>(m: T, key: string, glsl: string
 }
 
 /** 纯色/顶点色的木、石、漆面材质。 */
-export const plain = (color: THREE.ColorRepresentation, o: THREE.MeshLambertMaterialParameters = {}) =>
-  new THREE.MeshLambertMaterial({ color, ...o });
 
 // ---------- 卡通角色材质 ----------
 const ramp = new THREE.DataTexture(new Uint8Array([135, 135, 215, 255, 255]), 5, 1, THREE.RedFormat);
