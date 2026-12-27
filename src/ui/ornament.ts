@@ -46,6 +46,14 @@ export function dress() {
   for (const [k, x] of Object.entries(v)) document.documentElement.style.setProperty(k, x);
 }
 
+/** 几枚一眼认得的小图标 */
+const g = (s: string) => `<svg class="glyph" viewBox="0 0 32 32" aria-hidden="true">${s}</svg>`;
+export const GLYPH = {
+  paw: g('<g fill="currentColor"><ellipse cx="6.6" cy="14.6" rx="2.7" ry="3.7" transform="rotate(-24 6.6 14.6)"/><ellipse cx="12.4" cy="8.4" rx="2.8" ry="4" transform="rotate(-8 12.4 8.4)"/><ellipse cx="19.6" cy="8.4" rx="2.8" ry="4" transform="rotate(8 19.6 8.4)"/><ellipse cx="25.4" cy="14.6" rx="2.7" ry="3.7" transform="rotate(24 25.4 14.6)"/><path d="M16 14.6c4 0 8.4 5 8.4 8.6 0 2.8-2.2 4-4.4 3.6-1.6-.3-2.6-.8-4-.8s-2.400.500-4 .8c-2.200.400-4.400-.800-4.400-3.600 0-3.600 4.400-8.600 8.400-8.600Z"/></g>'),
+  sword: g('<path fill="currentColor" d="M27.500 3.500 26 10.600 14.200 22.400l-4.600-4.600L21.400 6Z"/><path fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" d="m6.800 16 9.200 9.200M10.600 21.400 5 27"/>'),
+  star: g('<path fill="currentColor" d="m16 3.600 3.700 8 8.700 1-6.400 6 1.700 8.600L16 22.900l-7.700 4.300L10 18.600l-6.400-6 8.700-1Z"/>'),
+  cog: g('<g fill="none" stroke="currentColor"><circle cx="16" cy="16" r="11" stroke-width="3.600" stroke-dasharray="4.320 4.320"/><circle cx="16" cy="16" r="6.700" stroke-width="5"/></g>'),
+};
 export const TRIG = ['111', '110', '101', '100', '000', '001', '010', '011'];
 /** 五行罗盘：外圈相生，内星相克，正中太极 */
 export function luopan(names: readonly string[]) {

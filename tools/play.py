@@ -1,4 +1,4 @@
-"""真人式试玩：python tools/play.py [网址] [截图目录] [秒数=85]。新存档、真实时间、只用键盘与鼠标，不碰内部接口（仅读状态）：点入山、看开篇、走到头一处营地、打赢、取所得，再按 M 循图去第二处。约一分半。"""
+"""真人式试玩：python tools/play.py [网址] [截图目录] [秒数=85]。新存档、真实时间、只用键盘与鼠标，不碰内部接口（仅读状态）：点开始游戏、看开场白、走到头一处营地、打赢、取所得，再按 M 循图去第二处。约一分半。"""
 import sys, os, time, tempfile
 from playwright.sync_api import sync_playwright
 url = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:5173/'; out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(tempfile.gettempdir(), 'shots'); most = float(sys.argv[3]) if len(sys.argv) > 3 else 85; os.makedirs(out, exist_ok=True)

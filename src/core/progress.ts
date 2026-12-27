@@ -5,7 +5,7 @@ import { rng } from './noise.ts';
 
 export const CAP = 40, RANK = 5;
 /** 战斗快慢三档，乘在交手时的光阴上 */
-export const PACES: [string, number][] = [['从容', 0.72], ['适中', 0.86], ['疾速', 1.05]];
+export const PACES: [string, number][] = [['慢', 0.72], ['适中', 0.86], ['快', 1.05]];
 export interface Save {
   v: 3; seed: number; lv: number; xp: number; hpUp: number; team: string[]; owned: string[]; marks: string[]; mods: Record<string, number>; arts: string[]; swords: Record<string, number>; sword: string; baos: Record<string, number>; bag: string[]; wins: Record<string, number>;
   /** 所在之域 */ at: string; lands: Record<string, Land>; /** 最远到过第几域 */ reach: number; done: boolean; /** 云游中的一域 */ roam: Land | null; best: number; /** 拾得的残简，如 peach0 */ slips: string[];
@@ -15,7 +15,11 @@ export const fresh = (seed = 1): Save => ({ v: 3, seed, lv: 1, xp: 0, hpUp: 0, t
 /** 还没走过一步 */
 export const isNew = (s: Save) => s.tally === 0 && s.lv === 1 && !Object.values(s.lands).some((l) => l.nook.length);
 export const need = (lv: number) => 40 + 22 * lv;
-export const stageOf = (lv: number) => { const i = Math.min(3, Math.floor((lv - 1) / 10)); return `${REALMS[i].stage}${cn(lv - i * 10)}层`; };
+export const stageOf = (lv: number) => `${lv}级`;
+/** 修仙的说法，只在自己的等级旁作点缀 */
+export const phaseOf = (lv: number) => `${REALMS[Math.min(3, Math.floor((lv - 1) / 10))].stage}期`;
+/** 某章某图 */
+export const placeOf = (look: string) => { const r = region(look); return `第${cn(r.realm + 1)}章 ${REALMS[r.realm].name} · ${r.name}`; };
 /** 气血、攻击的外显数值 */
 export const hpOf = (s: Save) => Math.round(100 * (1 + 0.1 * (s.lv - 1)) * (1 + s.hpUp * 0.06)); export const atkOf = (s: Save) => Math.round(10 * (1 + 0.1 * (s.lv - 1)) * 10) / 10;
 
@@ -61,12 +65,11 @@ export function swap(s: Save, out: number, id: string) { if (!s.owned.includes(i
 export function wear(s: Save, id: string) { if (!s.baos[id]) return; const i = s.bag.indexOf(id); if (i >= 0) { if (s.bag.length > 1) s.bag.splice(i, 1); return; } s.bag.push(id); if (s.bag.length > 2) s.bag.shift(); }
 /** 队伍现有的五行，凑齐才能轮转 */
 export const elements = (s: Save) => { const e = new Set<number>([SWORDS[s.sword].el, ...s.bag.map((b) => BAO[b].skill.el), ...s.team.map((t) => PETS[t].el)]); return [0, 1, 2, 3, 4].filter((x) => e.has(x)); };
-const some = (n: number) => (n === 2 ? '两' : cn(n));
 /** 题签下的一句：眼下该做什么 */
 export function quest(s: Save): [string, string] {
-  const l = here(s), ks = kinds(l, !!s.roam), left = ks.length - l.won.length, r = region(l.look), next = gates(s)[0], where = s.roam ? `云游第${cn(l.n + 1)}程` : `${REALMS[r.realm].name} · ${lookName(l.look)}`, due = l.won.find((i) => !l.took.includes(i));
-  if (due !== undefined) return [where, '营地已清，所得就在近旁']; if (!opened(s)) { if (!s.roam && r.step === 3) return [where, `${FOES[REALMS[r.realm].boss].name}踞于深处，斩之方可前行`]; return [where, `山门未启，再胜${some(NEED - l.won.length)}处营地`]; }
-  const more = left ? `，尚有${some(left)}处营地可战` : ''; if (s.roam) return [where, `三门已开，择一而入${more}`]; return [where, next ? `山门已开，通往${lookName(next.look)}${more}` : s.done ? `天地清明${more || '，可循图云游四海'}` : '前路已尽']; 
+  const l = here(s), ks = kinds(l, !!s.roam), left = ks.length - l.won.length, r = region(l.look), next = gates(s)[0], where = s.roam ? `无尽模式 · 第 ${l.n + 1} 张` : placeOf(l.look), due = l.won.find((i) => !l.took.includes(i));
+  if (due !== undefined) return [where, '打赢了，奖励就在旁边']; if (!opened(s)) { if (!s.roam && r.step === 3) return [where, `打败${FOES[REALMS[r.realm].boss].name}，才能去下一章`]; return [where, `再打赢 ${NEED - l.won.length} 处营地，传送门就会打开`]; }
+  const more = left ? `，这里还有 ${left} 处营地` : ''; if (s.roam) return [where, `传送门已打开，任选一个${more}`]; return [where, next ? `传送门已打开，可去${lookName(next.look)}${more}` : s.done ? `已经通关${more || '，可以去玩无尽模式'}` : '已到最后一张地图']; 
 }
 
 const KEY = 'shanhai-yuling';

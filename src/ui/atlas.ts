@@ -17,9 +17,9 @@ const dot = (() => { let c: HTMLCanvasElement | null = null; return () => { if (
 
 export class Atlas {
   fog = new Fog(85); half = 85; private map: Chart | null = null; private mist = cv(256); private stale = true;
-  mini = h('button', '', '<canvas></canvas><i class="rim"></i><em>北</em><span>图</span>'); private c: CanvasRenderingContext2D; private wait = 0; private px = 0;
+  mini = h('button', '', '<canvas></canvas><i class="rim"></i><em>北</em><span>地图</span>'); private c: CanvasRenderingContext2D; private wait = 0; private px = 0;
   /** 图上诸处，由主程序给出 */ marks: () => Mark[] = () => []; /** 眼下引路所指 */ goal: { x: number; z: number } | null = null;
-  constructor(open: () => void) { this.mini.id = 'mini'; this.mini.ariaLabel = '山海图'; this.mini.onclick = open; this.c = this.mini.querySelector('canvas')!.getContext('2d')!; }
+  constructor(open: () => void) { this.mini.id = 'mini'; this.mini.ariaLabel = '地图'; this.mini.onclick = open; this.c = this.mini.querySelector('canvas')!.getContext('2d')!; }
   load(map: Chart, half: number, code: string) { this.map = map; this.half = half; this.fog = new Fog(half, code); this.stale = true; this.wait = 0; }
   /** 走过便拨开云雾 */
   walk(x: number, z: number) { const n = this.fog.clear(x, z, CLEAR); if (n) this.stale = true; return n; }

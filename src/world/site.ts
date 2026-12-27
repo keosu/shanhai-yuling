@@ -139,7 +139,7 @@ function plan(seed: number, realm: number, look: string, want: { boss?: boolean 
   const major = [...new Set(L.major)].filter((m) => m !== bid), mark = major.filter((m) => !GATEWAY.has(m) && m !== 'boat'), door = L.major.find((m) => GATEWAY.has(m));
   /** 各处可岔出小径的路边点 */
   const forks: { x: number; z: number; y: number; d: P2 }[] = [];
-  const nook = (p: XZ, rr: number, y: number, kind: NookKind, e = 2) => { const used = new Set(s.nooks.map((k) => k.hint)), pool = [...(HINT[look]?.[kind] ?? []), ...HINT.any[kind]!].filter((h) => !used.has(h)); s.nooks.push({ x: p.x, z: p.z, r: rr, hint: pool.length ? pool[Math.floor(r() * Math.min(2, pool.length))] : `${compass(p.x, p.z)}隅` }); open(p, rr + 0.2, y); if (!sea) disc(p, rr + 0.4, y, e); };
+  const nook = (p: XZ, rr: number, y: number, kind: NookKind, e = 2) => { const used = new Set(s.nooks.map((k) => k.hint)), pool = [...(HINT[look]?.[kind] ?? []), ...HINT.any[kind]!].filter((h) => !used.has(h)); s.nooks.push({ x: p.x, z: p.z, r: rr, hint: pool.length ? pool[Math.floor(r() * Math.min(2, pool.length))] : `${compass(p.x, p.z)}角` }); open(p, rr + 0.2, y); if (!sea) disc(p, rr + 0.4, y, e); };
 
   if (sea) isles(); else land();
   // ---------- 灯与石：桥头、岔口、战场口 ----------
@@ -288,5 +288,5 @@ function plan(seed: number, realm: number, look: string, want: { boss?: boolean 
 }
 /** 供舆图标注的地名 */
 export function marks(s: Site): Mark[] {
-  return [{ x: s.start.x, z: s.start.z, name: '来处', kind: 'start' }, ...s.camps.map((c): Mark => ({ x: c.x, z: c.z, name: compass(c.x, c.z) + PLACE[s.bone], kind: 'camp' })), ...s.nooks.map((k): Mark => ({ x: k.x, z: k.z, name: k.hint, kind: 'nook' })), ...s.gates.map((g): Mark => ({ x: g.x, z: g.z, name: '山门', kind: 'gate' }))];
+  return [{ x: s.start.x, z: s.start.z, name: '起点', kind: 'start' }, ...s.camps.map((c): Mark => ({ x: c.x, z: c.z, name: compass(c.x, c.z) + PLACE[s.bone], kind: 'camp' })), ...s.nooks.map((k): Mark => ({ x: k.x, z: k.z, name: k.hint, kind: 'nook' })), ...s.gates.map((g): Mark => ({ x: g.x, z: g.z, name: '传送门', kind: 'gate' }))];
 }

@@ -45,7 +45,7 @@ const gain = (s, k) => { if (k.prize === 'chest' || k.prize === 'sword') { const
 test('旅程：只求过关与处处探尽，都能走到底，层数不脱节', () => {
   for (let n = 1; n <= 40; n++) for (const all of [false, true]) { const s = P.fresh(n * 13); for (const R of J.REGIONS) {
     assert.equal(s.at, R.id); const l = J.here(s), ks = J.camps(s), order = all ? ks : R.step === 3 ? ks.slice(-1) : ks.slice(0, J.NEED); assert.ok(ks.length >= 3 && ks.length <= 4); assert.deepEqual(ks, J.camps(s), '同档同域'); assert.equal(ks.some((k) => k.kind === 'boss'), R.step === 3); if (R.step < 3) assert.ok(ks.some((k) => k.kind === 'pet'));
-    for (const c of order) { const k = J.camp(s, l, c.i); assert.ok(k.waves.length && k.waves.every((w) => w.length && w.every((x) => FOES[x.id]))); assert.ok(Math.abs(s.lv - k.lv) <= 4, `${R.id} 层数 ${s.lv} 对 ${k.lv}`); P.settle(s, k, k.kind === 'pet' ? 'seal' : 'win'); assert.match(P.quest(s)[1], /所得/); gain(s, k); assert.ok(l.won.includes(k.i) && l.took.includes(k.i)); }
+    for (const c of order) { const k = J.camp(s, l, c.i); assert.ok(k.waves.length && k.waves.every((w) => w.length && w.every((x) => FOES[x.id]))); assert.ok(Math.abs(s.lv - k.lv) <= 4, `${R.id} 层数 ${s.lv} 对 ${k.lv}`); P.settle(s, k, k.kind === 'pet' ? 'seal' : 'win'); assert.match(P.quest(s)[1], /奖励/); gain(s, k); assert.ok(l.won.includes(k.i) && l.took.includes(k.i)); }
     assert.ok(J.opened(s), `${R.id} 山门`); const g = J.gates(s); if (R.i === 15) assert.equal(g.length, 0); else { assert.equal(g[0].look, J.REGIONS[R.i + 1].id); J.enter(s, g[0].look); assert.ok(!J.opened(s), '新域山门未开'); }
   } assert.ok(s.done); assert.ok(s.lv >= 38, `终层 ${s.lv}`); assert.equal(s.owned.length, 10); }
 });

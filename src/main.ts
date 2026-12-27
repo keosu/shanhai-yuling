@@ -7,7 +7,7 @@ import { canvasTex } from './render/geo';
 import { clamp, lerp } from './core/noise';
 import { findPath, rail } from './core/path';
 import { clock, ease, stepAnim, tw, wait } from './core/anim';
-import { BAO, FOES, KINDS, PETS, REALMS, SLIPS, SWORDS, type El } from './core/data';
+import { BAO, FOES, KINDS, PETS, REALMS, SLIPS, SWORDS, cn, type El } from './core/data';
 import { Duel, type Ev } from './core/duel';
 import { drift } from './core/pilot';
 import { NOOKS, camp, camps, enter, finds, gates, here, hue, lookName, named, opened, region, title, wander, type Camp, type Find, type Land } from './core/journey';
@@ -71,7 +71,7 @@ const persist = () => { if (L) { L.fog = atlas.fog.code; if (mode === 'walk') L.
 const atlas = new Atlas(() => { sfx.click(); book.open('map'); }), book = new Folio(save, art, atlas, {
   change: (w) => { persist(); if (w === 'team') squad(); if (w === 'gear') hero.setSword(swordMesh(save.sword)); book.refresh(); }, mute: () => { save.mute = toggleMute(); persist(); }, reset: () => { L = null; wipe(disk); Object.assign(save, fresh()); location.reload(); }, opened: () => { keys.clear(); halt(); },
   travel: (look) => { if (mode !== 'walk') return; mode = 'busy'; persist(); if (look) { if (save.roam) wander(save, false); enter(save, look); } else wander(save, true); store(disk, save); void arrive(true); },
-  go: (x, z) => { if (mode !== 'walk') return; const m = marks().find((q) => Math.hypot(q.x - x, q.z - z) < 0.1); aim = m && m.kind !== 'gate' ? { x, z, sign: m.known ? m.sign : '？', name: m.known ? m.name : '未明' } : null; lastHand = T; go(x, z); swing = Math.atan2(x - pos.x, z - pos.z) + Math.PI; }, home: () => { if (mode === 'walk') gateway(); }, me: () => ({ x: pos.x, z: pos.z, yaw }),
+  go: (x, z) => { if (mode !== 'walk') return; const m = marks().find((q) => Math.hypot(q.x - x, q.z - z) < 0.1); aim = m && m.kind !== 'gate' ? { x, z, sign: m.known ? m.sign : '？', name: m.known ? m.name : '敌人' } : null; lastHand = T; go(x, z); swing = Math.atan2(x - pos.x, z - pos.z) + Math.PI; }, home: () => { if (mode === 'walk') gateway(); }, me: () => ({ x: pos.x, z: pos.z, yaw }),
 });
 if (save.mute) toggleMute(); hero.setSword(swordMesh(save.sword));
 /** 三只灵兽依次随行 */
@@ -81,7 +81,7 @@ const land2 = (x: number, z: number, y = groundH(x, z)) => { feet.set(x, y, z); 
 
 /** 走进当前这一域。云纸掩着，场景、敌人、头像都备好才揭开。back 为从图上而来 */
 async function arrive(back = false, first = false) {
-  const me = ++trip; mode = 'busy'; halt(); aim = null; vel.set(0, 0, 0); book.door(null); L = null; const l = here(save), g = region(l.look), R = REALMS[g.realm], ks = camps(save, l), uncover = first ? () => {} : await book.cover(SIGN[g.id][0], g.name, save.roam ? `云游 · ${R.name}` : `${R.name} · ${R.stage}之境`); if (me !== trip) return;
+  const me = ++trip; mode = 'busy'; halt(); aim = null; vel.set(0, 0, 0); book.door(null); L = null; const l = here(save), g = region(l.look), R = REALMS[g.realm], ks = camps(save, l), uncover = first ? () => {} : await book.cover(SIGN[g.id][0], g.name, save.roam ? `无尽模式 · 第 ${l.n + 1} 张` : `第${cn(g.realm + 1)}章 · ${R.name}`); if (me !== trip) return;
   for (const p of posts) for (const w of p.wilds) arena.free(w.b); posts = []; for (const n of nooks) n.bit?.remove(); nooks = []; ahead = []; for (const p of pals) p.b.show(false);
   await world.load(makeSite({ seed: l.seed, realm: g.realm, look: g.id, camps: ks.map((k) => ({ boss: k.kind === 'boss' })), nooks: NOOKS, gates: save.roam ? 3 : 1 })); if (me !== trip) return; const S = world.site, s = S.start; L = l; atlas.load(chart(S), S.half, l.fog);
   yaw = s.yaw; land2(s.x, s.z); if (l.pos && !back) { const [x, z] = l.pos, y = groundH(x, z); if (walkable(x, z, y) && findPath(s.x, s.z, x, z, walkable, groundH)?.some((q) => Math.hypot(q[0] - x, q[1] - z) < 1) && S.camps.every((c, i) => l.won.includes(i) || Math.hypot(c.x - x, c.z - z) > c.r + 2)) land2(x, z, y); }
@@ -108,11 +108,11 @@ function muster() {
   }
 }
 /** 图上诸处 */
-const FIND: Record<Find, [string, string, string]> = { chest: ['匣', '宝匣', '二者择一'], spring: ['泉', '灵泉', '饮之增益气血'], herb: ['芝', '灵芝', '服之增长修为'], slip: ['简', '残简', '山海旧文'] }, GIFT = { chest: ['宝', '宝匣'], sword: ['剑', '古剑'], spring: ['泉', '灵泉'], stele: ['碑', '古碑'] };
+const FIND: Record<Find, [string, string, string]> = { chest: ['箱', '宝箱', '法宝二选一'], spring: ['泉', '灵泉', '生命上限 +6%'], herb: ['芝', '灵芝', '吃了涨经验'], slip: ['书', '古书残页', '《山海经》原文，也涨经验'] }, GIFT = { chest: ['箱', '宝箱'], sword: ['剑', '飞剑'], spring: ['泉', '灵泉'], stele: ['碑', '石碑'] };
 function marks(): Mark[] {
-  if (!L) return []; const S = world.site, out: Mark[] = []; for (const p of posts) { const { k } = p, done = L.took.includes(k.i), gift = won(p) && !done, q = gift ? p.at.find : p.at; out.push({ id: `c${k.i}`, x: q.x, z: q.z, sign: gift ? GIFT[k.prize][0] : KINDS[k.kind].sign, name: gift ? GIFT[k.prize][1] : title(k), note: done ? '已清' : gift ? '走近便取' : `${stageOf(Math.min(40, k.lv))}　${KINDS[k.kind].desc}`, kind: gift ? 'gift' : 'camp', el: hue(k), done, known: done || gift || atlas.fog.seen(q.x, q.z) }); }
-  finds(L, S.nooks.length).forEach((f, j) => { const n = S.nooks[j]; out.push({ id: `n${j}`, x: n.x, z: n.z, sign: FIND[f][0], name: FIND[f][1], note: L!.nook.includes(j) ? '已取' : FIND[f][2], kind: 'nook', el: 2, done: L!.nook.includes(j), known: atlas.fog.seen(n.x, n.z) }); });
-  const open = ahead.length > 0; for (const [i, g] of S.gates.entries()) if (open ? ahead.some((a) => a.i === i) : save.roam || region(L.look).i < 15) { const a = ahead.find((q) => q.i === i); out.push({ id: `g${i}`, x: g.x, z: g.z, sign: '门', name: '山门', note: a ? (a.look ? `通往${lookName(a.look)}` : '通往四海') : '尚未开启', kind: 'gate', el: 3, done: false, known: true }); } return out;
+  if (!L) return []; const S = world.site, out: Mark[] = []; for (const p of posts) { const { k } = p, done = L.took.includes(k.i), gift = won(p) && !done, q = gift ? p.at.find : p.at; out.push({ id: `c${k.i}`, x: q.x, z: q.z, sign: gift ? GIFT[k.prize][0] : KINDS[k.kind].sign, name: gift ? GIFT[k.prize][1] : title(k), note: done ? '已打赢' : gift ? '走近就能拿' : `${stageOf(Math.min(40, k.lv))}　${KINDS[k.kind].desc}`, kind: gift ? 'gift' : 'camp', el: hue(k), done, known: done || gift || atlas.fog.seen(q.x, q.z) }); }
+  finds(L, S.nooks.length).forEach((f, j) => { const n = S.nooks[j]; out.push({ id: `n${j}`, x: n.x, z: n.z, sign: FIND[f][0], name: FIND[f][1], note: L!.nook.includes(j) ? '已拿走' : FIND[f][2], kind: 'nook', el: 2, done: L!.nook.includes(j), known: atlas.fog.seen(n.x, n.z) }); });
+  const open = ahead.length > 0; for (const [i, g] of S.gates.entries()) if (open ? ahead.some((a) => a.i === i) : save.roam || region(L.look).i < 15) { const a = ahead.find((q) => q.i === i); out.push({ id: `g${i}`, x: g.x, z: g.z, sign: '门', name: '传送门', note: a ? (a.look ? `通往${lookName(a.look)}` : '通往无尽模式') : '还没打开', kind: 'gate', el: 3, done: false, known: true }); } return out;
 }
 atlas.marks = marks;
 
@@ -134,11 +134,11 @@ async function finish(r: 'win' | 'seal' | 'lose') {
   const boss = K.kind === 'boss', head = FOES[K.head].name, p = foe!, shut = opened(save); if (r === 'seal') { ui.close(); await arena.seal(sealed); } else if (r === 'win') await wait(boss ? 2.6 : 1.5); else { hero.play('Death_A', 0.8); sfx.lose(); await wait(1.2); }
   const g = settle(save, K, r), last = boss && K.realm === 3 && !save.roam && g.first; ui.close(); arena.stop(); duel = null; clock.pace = 1; mode = 'busy'; persist(); document.body.classList.remove('fight'); setMood('calm'); if (r !== 'lose') sfx.win();
   if (r === 'lose') { await book.result('lose', K, g); await retreat(p); return; }
-  if (g.joined) book.news('beast'); if (r === 'seal' || boss) await book.result(r, K, g, last); else book.banner('胜', `${head}已退`, book.gains(g).join('　')); squad(false); book.refresh(); treasure(p); if (!shut && opened(save)) portals(1.4); mode = 'walk'; face(); persist(); if (pending(save)) book.open('art');
+  if (g.joined) book.news('beast'); if (r === 'seal' || boss) await book.result(r, K, g, last); else book.banner('胜', `打赢了${head}`, book.gains(g).join('　')); squad(false); book.refresh(); treasure(p); if (!shut && opened(save)) portals(1.4); mode = 'walk'; face(); persist(); if (pending(save)) book.open('art');
 }
 /** 败退：灵兽护着退到营地之外 */
 async function retreat(p: Post) {
-  const uncover = await book.cover('退', '且歇一歇', `${lookName(K.look)} · 灵兽护你退出营地`), s = world.site.start, w = findPath(p.at.x, p.at.z, s.x, s.z, walkable, groundH) ?? []; let at: [number, number] = [s.x, s.z], [x, z] = [p.at.x, p.at.z]; for (const q of w) { const n = Math.ceil(Math.hypot(q[0] - x, q[1] - z)); let hit = false; for (let i = 1; i <= n; i++) { const u = lerp(x, q[0], i / n), v = lerp(z, q[1], i / n); if (Math.hypot(u - p.at.x, v - p.at.z) > p.at.r + 6 && walkable(u, v, groundH(u, v))) { at = [u, v]; hit = true; break; } } if (hit) break; [x, z] = q; }
+  const uncover = await book.cover('退', '先歇一歇', '已退到营地外面'), s = world.site.start, w = findPath(p.at.x, p.at.z, s.x, s.z, walkable, groundH) ?? []; let at: [number, number] = [s.x, s.z], [x, z] = [p.at.x, p.at.z]; for (const q of w) { const n = Math.ceil(Math.hypot(q[0] - x, q[1] - z)); let hit = false; for (let i = 1; i <= n; i++) { const u = lerp(x, q[0], i / n), v = lerp(z, q[1], i / n); if (Math.hypot(u - p.at.x, v - p.at.z) > p.at.r + 6 && walkable(u, v, groundH(u, v))) { at = [u, v]; hit = true; break; } } if (hit) break; [x, z] = q; }
   land2(...at); yaw = Math.atan2(p.at.x - at[0], p.at.z - at[1]); hero.face(yaw); hero.play('Idle', 1); view.yaw = yaw + Math.PI; view.look.copy(pos).y += 2; squad(); muster(); book.refresh(); await wait(0.1); uncover(); mode = 'walk'; persist();
 }
 
@@ -148,23 +148,23 @@ function treasure(p: Post, show = true) { const f = p.at.find; world.site.field 
 async function unwrap(p: Prop, prize: Camp['prize'], seed: number, spring: number, stele: [number, number]) {
   mode = 'busy'; halt(); vel.set(0, 0, 0); dismount(true); yaw = Math.atan2(p.x - pos.x, p.z - pos.z); hero.play(prize === 'spring' ? 'Use_Item' : prize === 'stele' ? 'Spellcast_Long' : 'Interact', 1.1);
   const list = prize === 'chest' || prize === 'sword' ? offer(save, { seed, prize }) : [], end = await unveil({ e: eff, view, pos, dusk: (n) => arena.dusk(n), aside: (s, F) => pals.forEach((f, i) => { const q = V(pos.x, 0, pos.z).addScaledVector(s, 1.9 + i * 1.5).addScaledVector(F, -0.9 + i * 0.9); if (walkable(q.x, q.z, feet.y)) f.post = q; }) }, prize, p, list.map((o) => ({ id: o.id, sword: o.type === 'sword', el: o.type === 'sword' ? SWORDS[o.id].el : BAO[o.id].skill.el })));
-  if (list.length) { const { o, wear: on } = await book.choose(list, prize === 'sword' ? '剑冢开，择一而取' : '宝匣开，择一而取'), isNew = take(save, o); hero.play('Cheer', 1.1); await end(o.id); if (on && o.type === 'sword') { save.sword = o.id; hero.setSword(swordMesh(o.id)); } else if (on && !save.bag.includes(o.id)) wear(save, o.id); else if (!on && isNew) book.news('gear'); art.icon(o.id); }
-  else if (prize === 'spring') { drink(save, spring); hero.play('Cheer', 1.2); book.banner('泉', '灵泉入腹', `气血上限 <b>+${spring * 6}%</b>`); }
-  else if (prize === 'stele') { const g = read(save, ...stele); book.banner('悟', '观碑有得', book.gains(g).join('　') || '心境澄明'); } else await end(null);
+  if (list.length) { const { o, wear: on } = await book.choose(list, prize === 'sword' ? '得到飞剑，选一把' : '打开宝箱，选一件'), isNew = take(save, o); hero.play('Cheer', 1.1); await end(o.id); if (on && o.type === 'sword') { save.sword = o.id; hero.setSword(swordMesh(o.id)); } else if (on && !save.bag.includes(o.id)) wear(save, o.id); else if (!on && isNew) book.news('gear'); art.icon(o.id); }
+  else if (prize === 'spring') { drink(save, spring); hero.play('Cheer', 1.2); book.banner('泉', '喝下灵泉', `生命上限 <b>+${spring * 6}%</b>`); }
+  else if (prize === 'stele') { const g = read(save, ...stele); book.banner('碑', '读完石碑', book.gains(g).join('　') || '等级已满'); } else await end(null);
   for (const f of pals) f.post = null; const c = V(p.x, groundH(p.x, p.z) + 1.3, p.z); void wait(1.6).then(() => { if (p.root.parent) { eff.glints(c, 16, 0xffeec0, 0.8, 1.4); p.remove(); } }); return prize === 'spring' || prize === 'stele';
 }
 /** 有心法待悟便翻到那一页。等横幅看完 */
 function ponder(page: boolean) { const me = trip; if (pending(save)) void wait(page ? 2.6 : 0.6).then(() => { if (me === trip && mode === 'walk' && !book.isOpen) book.open('art'); }); }
 async function open(p: Post) { const q = p.prop; if (!q || mode !== 'walk') return; K = p.k; p.prop = null; const page = await unwrap(q, K.prize, K.seed, K.kind === 'spring' ? 2 : 1, [K.lv, K.kind === 'stele' ? 0.8 : 0.4]); taken(save, K); aim = null; mode = 'walk'; persist(); book.refresh(); face(); ponder(page); }
 async function pick(n: Nook) {
-  if (mode !== 'walk') return; nooks.splice(nooks.indexOf(n), 1); aim = null; if (n.prop) { const page = await unwrap(n.prop, n.kind as 'chest' | 'spring', L!.seed * 3 + n.j * 77 + 1, 0, [1, 0]); glean(save, n.j, n.kind); if (n.kind === 'spring') book.banner('泉', '幽泉入腹', '气血上限 <b>+6%</b>'); mode = 'walk'; persist(); book.refresh(); ponder(page); return; }
+  if (mode !== 'walk') return; nooks.splice(nooks.indexOf(n), 1); aim = null; if (n.prop) { const page = await unwrap(n.prop, n.kind as 'chest' | 'spring', L!.seed * 3 + n.j * 77 + 1, 0, [1, 0]); glean(save, n.j, n.kind); if (n.kind === 'spring') book.banner('泉', '喝下灵泉', '生命上限 <b>+6%</b>'); mode = 'walk'; persist(); book.refresh(); ponder(page); return; }
   mode = 'busy'; halt(); vel.set(0, 0, 0); dismount(true); yaw = Math.atan2(n.x - pos.x, n.z - pos.z); hero.play('PickUp', 1.2); sfx.chime(); await wait(0.35); await n.bit!.fetch(eff, () => V(pos.x, pos.y + 1.1, pos.z)); n.bit!.remove(); sfx.heal(); const { gain, slip } = glean(save, n.j, n.kind), text = slip ? SLIPS[slip.slice(0, -1)][+slip.slice(-1)] : null;
-  if (n.kind === 'herb') book.banner('芝', '灵芝入口', book.gains(gain).join('　') || '齿颊生香'); else book.banner('简', text ? `残简 · ${text[1]}` : '残简漫漶', text ? text[0] : '字迹已不可辨', !!text); mode = 'walk'; persist(); book.refresh(); ponder(true);
+  if (n.kind === 'herb') book.banner('芝', '吃下灵芝', book.gains(gain).join('　') || '等级已满'); else book.banner('书', text ? `古书残页 · ${text[1]}` : '古书残页', text ? text[0] : book.gains(gain).join('　') || '这一页已经有了', !!text); mode = 'walk'; persist(); book.refresh(); ponder(true);
 }
 /** 山门渐次开启 */
 function portals(delay: number) {
   const list = gates(save), put = (w: Way, sign: string, name: string, el: number, n: number) => { ahead.push(w); void wait(delay + 0.25 + n * 0.28).then(() => { if (!ahead.includes(w)) return; const g = world.gates[w.i]; g.open(sign, name, el); if (dist(g) < 60) sfx.gate(); if (dist(g) < 30) view.glow(V(g.x, groundH(g.x, g.z) + 2, g.z), HUE[el as 0].c, 14); }); }; ahead = [];
-  if (list.length > 1) list.forEach((q, n) => put({ i: n, look: q.look, seed: q.seed }, SIGN[q.look][0], lookName(q.look), region(q.look).realm, n)); else if (list.length) { const g = region(list[0].look); put({ i: 0, look: list[0].look }, g.step ? SIGN[g.id][0] : '境', g.step ? g.name : REALMS[g.realm].name, 3, 0); } else put({ i: 0, look: null }, '游', '四海云游', 4, 0);
+  if (list.length > 1) list.forEach((q, n) => put({ i: n, look: q.look, seed: q.seed }, SIGN[q.look][0], lookName(q.look), region(q.look).realm, n)); else if (list.length) { const g = region(list[0].look); put({ i: 0, look: list[0].look }, g.step ? SIGN[g.id][0] : '章', g.step ? g.name : REALMS[g.realm].name, 3, 0); } else put({ i: 0, look: null }, '游', '无尽模式', 4, 0);
 }
 async function pass(a: Way) {
   if (mode !== 'walk') return; persist(); mode = 'busy'; dismount(true); const g = world.gates[a.i], c = V(g.x, groundH(g.x, g.z) + 1.6, g.z), from = pos.clone(), to = V(g.x - Math.sin(g.yaw) * 0.6, pos.y, g.z - Math.cos(g.yaw) * 0.6), el = a.look ? region(a.look).realm : 4; halt(); sfx.gate(); view.wave(c, 1.2); view.blur(c, 0.8); view.glow(c, 0xffffff, 30); eff.gather(c, 40, 0xffffff, 3, 0.6); yaw = Math.atan2(to.x - from.x, to.z - from.z); void tw(0.5, (k) => { pos.x = lerp(from.x, to.x, k); pos.z = lerp(from.z, to.z, k); }, ease.lin);
@@ -182,7 +182,7 @@ function gateway() { persist(); mode = 'menu'; halt(); vel.set(0, 0, 0); dismoun
 function frameIt() { if (slide > 0.002) { const e = ease.io(slide); camera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.2 * e, 0, innerWidth, innerHeight); } else camera.clearViewOffset(); }
 addEventListener('resize', () => { if (slide) frameIt(); });
 async function begin(quiet = false) {
-  if (mode !== 'menu') return; const first = isNew(save) && !save.told.includes('how'); mode = 'busy'; menu.hide(); book.close(); const d0 = view.dist, p0 = view.pitch; swing = yaw + Math.PI; void tw(quiet ? 0.01 : 1.1, (k) => { slide = 1 - k; view.dist = lerp(d0, 17, k); view.pitch = lerp(p0, 0.27, k); frameIt(); }); if (first && !quiet) await prologue(); mode = 'walk'; if (first) { save.told.push('how'); persist(); if (!quiet) { book.open('how'); await book.closed(); } } greet(); hint('move');
+  if (mode !== 'menu') return; const first = isNew(save) && !save.told.includes('how'); mode = 'busy'; menu.hide(); book.close(); const d0 = view.dist, p0 = view.pitch; swing = yaw + Math.PI; void tw(quiet ? 0.01 : 1.1, (k) => { slide = 1 - k; view.dist = lerp(d0, 17, k); view.pitch = lerp(p0, 0.27, k); frameIt(); }); if (first && !quiet) await prologue(); mode = 'walk'; if (first) { save.told.push('how'); persist(); if (!quiet) { book.open('how', undefined, true); await book.closed(); } } greet(); hint('move');
 }
 
 // ---------- 行走 ----------
@@ -199,7 +199,7 @@ const halt = () => { route = []; hold = null; };
 /** 眼下该去的地方 */
 function goal(): Goal | null {
   if (mode !== 'walk' || book.isOpen || !L) return null; if (aim) { if (dist(aim) > 3) return aim; aim = null; } const close = <T extends Post>(l: T[]) => l.sort((a, b) => dist(a.at) - dist(b.at))[0], gift = close(posts.filter((p) => p.prop)); if (gift) return { x: gift.prop!.x, z: gift.prop!.z, sign: GIFT[gift.k.prize][0], name: GIFT[gift.k.prize][1] };
-  const a = ahead[Math.floor(ahead.length / 2)], g = a && world.gates[a.i]; if (g) return { x: g.x, z: g.z, sign: '门', name: '山门' }; const p = close(posts.filter((q) => !won(q))); if (!p) return null; const known = atlas.fog.seen(p.at.x, p.at.z); return { x: p.at.x, z: p.at.z, sign: known ? KINDS[p.k.kind].sign : '妖', name: known ? title(p.k) : '妖气' };
+  const a = ahead[Math.floor(ahead.length / 2)], g = a && world.gates[a.i]; if (g) return { x: g.x, z: g.z, sign: '门', name: '传送门' }; const p = close(posts.filter((q) => !won(q))); if (!p) return null; const known = atlas.fog.seen(p.at.x, p.at.z); return { x: p.at.x, z: p.at.z, sign: known ? KINDS[p.k.kind].sign : '敌', name: known ? title(p.k) : '敌人' };
 }
 const guide = new Guide(view, eff, (x, z) => findPath(feet.x, feet.z, x, z, walkable, groundH), (g) => { sfx.click(); lastHand = T; go(g.x, g.z); swing = Math.atan2(g.x - pos.x, g.z - pos.z) + Math.PI; });
 /** 镜头缓缓转向目标；玩家一动视角便罢手 */
@@ -278,13 +278,13 @@ function near(dt: number) {
   if (book.isOpen) { book.door(null); return; }
   for (const p of posts) { const F = p.at, d = dist(F); if (p.wilds.length && d < F.r - 0.8 && (d < F.r * 0.72 || p.wilds.some((w) => dist(w.b.pos) < 5.4))) { fight(p); return; } if (p.prop && dist(p.prop) < 2) { void open(p); return; } } for (const n of nooks) if (dist(n) < (n.prop ? 2 : 1.5)) { void pick(n); return; }
   let best: Way | null = null, bd = 6.5; for (const a of ahead) { const g = world.gates[a.i], d = dist(g); if (g.on && d < bd) { bd = d; best = a; } } const end = route.at(-1), by = end && best && Math.hypot(end[0] - world.gates[best.i].x, end[1] - world.gates[best.i].z) > 1.6; if (best && bd < 1.25 && !by) { void pass(best); return; } // 只是路过门下，便不入门
-  if (best) { const g = best.look ? region(best.look) : null; book.door(g ? `${SIGN[g.id][0]}|${g.name}|${REALMS[g.realm].name}，${REALMS[g.realm].stage}之境。${save.lands[g.id]?.won.length ? '旧地重游' : '步入门中便去'}` : '游|四海云游|十六域随缘而开，三程一逢恶兽'); return; }
-  const shut = !ahead.length && (save.roam || region(save.at).i < 15) && world.site.gates.some((g) => dist(g) < 7), c = posts.find((p) => p.wilds.length && dist(p.at) < p.at.r + 9); if (shut) { book.door(`门|山门未启|${!save.roam && region(save.at).step === 3 ? `须先斩${FOES[REALMS[region(save.at).realm].boss].name}` : `再胜${L!.won.length ? '一' : '两'}处营地便开`}`); return; } if (c) { book.door(c.k); return; } book.door(null);
+  if (best) { const g = best.look ? region(best.look) : null; book.door(g ? `${SIGN[g.id][0]}|去${g.name}|第${cn(g.realm + 1)}章 ${REALMS[g.realm].name}${save.lands[g.id]?.won.length ? '（去过）' : ''}，走进门就出发` : '游|无尽模式|随机地图，每三张有一头恶兽'); return; }
+  const shut = !ahead.length && (save.roam || region(save.at).i < 15) && world.site.gates.some((g) => dist(g) < 7), c = posts.find((p) => p.wilds.length && dist(p.at) < p.at.r + 9); if (shut) { book.door(`门|传送门还没打开|${!save.roam && region(save.at).step === 3 ? `先打败${FOES[REALMS[region(save.at).realm].boss].name}` : `再打赢 ${L!.won.length ? 1 : 2} 处营地就会打开`}`); return; } if (c) { book.door(c.k); return; } book.door(null);
 }
 /** 行路时的提点，各说一遍 */
 const HINTS: Record<string, [string, string?]> = {
-  move: ['<b>W A S D</b> 或点击地面行走 · 右键拖动转视角 · 滚轮远近 · 走近敌人便开战', '拖动左侧行走 · 拖动右侧转视角 · 双指缩放 · 走近敌人便开战'], ride: ['路远时自会踏剑而行 · 按住 <b>Shift</b> 可随时起剑', '路远时自会踏剑而行'],
-  nook: ['微光之处藏有旧物 · 走近便取'], map: ['按 <b>M</b> 或点右上圆镜，可看本域与山海图', '点右上圆镜，可看本域与山海图'], gate: ['山门已开 · 可即刻前往，也可留下探尽此域'],
+  move: ['<b>W A S D</b> 或点地面走路 · 按住右键转视角 · 滚轮缩放 · 走近敌人就开打', '左边拖动走路 · 右边拖动转视角 · 双指缩放 · 走近敌人就开打'], ride: ['路远时会自动御剑飞行 · 按住 <b>Shift</b> 随时起飞', '路远时会自动御剑飞行'],
+  nook: ['发光的地方有宝藏 · 走近就能拿'], map: ['按 <b>M</b> 或点右上角小地图，打开大地图', '点右上角小地图，打开大地图'], gate: ['传送门打开了 · 可以去下一张地图，也可以先逛完这里'],
 };
 let hintT = 0; function hint(id: string) { if (hintT > 0 || save.told.includes(id) || mode !== 'walk') return; save.told.push(id); const [a, b] = HINTS[id], e = $('hint'); e.innerHTML = (touch && b) || a; e.style.opacity = '1'; hintT = 9; }
 
