@@ -17,7 +17,7 @@ export const SWORDS: Record<string, Sword> = {
   qingshuang: { id: 'qingshuang', name: '青霜', el: 3, text: '紫电青霜，王将军之武库。出鞘如秋水一泓。', art: S('qingshuang', '万剑归宗', 3, 3, 9, 0.9, [...many(10, 0.9, 0.09, 0.45), [1.95, 2.2]], 4.2, '剑化千影，自天倾落') },
   chixiao: { id: 'chixiao', name: '赤霄', el: 1, text: '高祖斩白蛇之剑，刃上常如霜雪，出则有赤气。', art: S('chixiao', '赤龙焚天', 1, 3, 9, 0.8, [[1.0, 2.6], ...many(5, 1.3, 0.22, 0.6)], 4.4, '剑引火龙盘空而下，烈焰不息', { burn: 4 }) },
   canglang: { id: 'canglang', name: '沧浪', el: 4, text: '沧浪之水清兮，可以濯我缨。剑身常带潮声。', art: S('canglang', '沧海倒悬', 4, 3, 9, 0.8, [[0.95, 2.4], [1.25, 1.4], [1.55, 1.6]], 6, '举海为剑，一浪推过全场，敌人迟滞', { slow: 4 }) },
-  taomu: { id: 'taomu', name: '桃木', el: 0, text: '度朔山大桃之枝所削，百鬼畏之。', art: S('taomu', '桃夭', 0, 3, 9, 0.8, many(12, 0.7, 0.13, 0.42), 5, '万点落花皆是剑，伤敌亦养人', { heal: 0.18 }) },
+  taomu: { id: 'taomu', name: '桃木', el: 0, text: '度朔山大桃之枝所削，百鬼畏之。', art: S('taomu', '桃夭', 0, 3, 9, 0.8, many(12, 0.7, 0.13, 0.42), 5, '万点落花皆是剑，伤敌亦养人', { heal: 0.12 }) },
   juque: { id: 'juque', name: '巨阙', el: 2, text: '欧冶子所铸，穿铜釜，绝铁镭，刃上缺如黍米。', art: S('juque', '开山', 2, 3, 9, 1.0, [[1.25, 5.4]], 5, '百丈巨剑自云中劈落，山石俱裂', { stun: 1.6 }, 4) },
 };
 
@@ -34,7 +34,7 @@ export const BAO: Record<string, Bao> = {
   linglong: B(S('linglong', '玲珑宝塔', 3, 2, 9, 0.6, [[0.9, 1.4], ...many(5, 1.2, 0.25, 0.5)], 2.6, '宝塔镇压，层层碎甲', { stun: 1 }, 3), '七层玲珑，层层有佛，艳艳光明。'),
   kunlun: B(S('kunlun', '昆仑镜', 3, 2, 12, 0.5, [[0.7, 2.2], [1.0, 1.0]], 6, '镜光一照，时序为之一缓', { slow: 5, ward: 1 }), '西王母所藏，可窥往来古今。'),
   dinghai: B(S('dinghai', '定海珠', 4, 2, 8, 0.4, many(12, 0.5, 0.1, 0.36), 1.6, '十二宝珠连珠而发，余者护身', { shield: 0.15 }), '赵公明所用，五色毫光，观之不见其形。'),
-  jingping: B(S('jingping', '玉净瓶', 4, 1, 12, 0.5, [[0.9, 1.2]], 4.5, '甘露洒下，枯木回春', { heal: 0.25 }), '杨柳枝头一滴，能活灵根。'),
+  jingping: B(S('jingping', '玉净瓶', 4, 1, 12, 0.5, [[0.9, 1.2]], 4.5, '甘露洒下，枯木回春', { heal: 0.16 }), '杨柳枝头一滴，能活灵根。'),
 };
 
 // ---------- 灵兽 ----------
@@ -43,14 +43,14 @@ export interface Mark { name: string; desc: string; set: { m?: number; cd?: numb
 export interface Pet { id: string; name: string; el: El; atk: 'pounce' | 'ram' | 'bolt'; text: string; cite: string; skill: Skill; marks: [Mark, Mark] }
 const P = (id: string, name: string, el: El, atk: Pet['atk'], text: string, cite: string, skill: Skill, a: [string, string, Mark['set']], b: [string, string, Mark['set']]): Pet => ({ id, name, el, atk, text, cite, skill, marks: [{ name: a[0], desc: a[1], set: a[2] }, { name: b[0], desc: b[1], set: b[2] }] });
 export const PETS: Record<string, Pet> = {
-  lushu: P('lushu', '鹿蜀', 0, 'pounce', '其状如马而白首，其文如虎而赤尾，其音如谣，佩之宜子孙。', '南山经', S('lushu', '如谣', 0, 2, 8, 0.5, [[0.8, 2.6]], 2.4, '清歌唤木，藤蔓破土', { heal: 0.08 }), ['春霖', '回复增至两成', { fx: { heal: 0.2 } }], ['惊蛰', '多削两层护甲', { armor: 4 }]),
+  lushu: P('lushu', '鹿蜀', 0, 'pounce', '其状如马而白首，其文如虎而赤尾，其音如谣，佩之宜子孙。', '南山经', S('lushu', '如谣', 0, 2, 8, 0.5, [[0.8, 2.6]], 2.4, '清歌唤木，藤蔓破土', { heal: 0.08 }), ['春霖', '回复加倍', { fx: { heal: 0.16 } }], ['惊蛰', '多削两层护甲', { armor: 4 }]),
   wenyao: P('wenyao', '文鳐', 4, 'bolt', '状如鲤鱼，鱼身而鸟翼，苍文而白首赤喙。常行西海，游于东海，以夜飞。', '西山经', S('wenyao', '夜飞', 4, 2, 8, 0.5, [[1.0, 3.0]], 2.6, '乘夜凌空，化流星坠敌', { hide: 2 }), ['沉星', '威力加三成', { m: 1.3 }], ['归潮', '冷却减半', { cd: 4 }]),
   bifang: P('bifang', '毕方', 1, 'bolt', '其状如鹤，一足，赤文青质而白喙，名曰毕方，其鸣自叫也，见则其邑有讹火。', '西山经', S('bifang', '讹火', 1, 2, 8, 0.5, [[0.9, 2.4]], 2.8, '化作火凤贯穿敌阵', { burn: 4 }), ['燎原', '灼烧加倍', { fx: { burn: 8 } }], ['焚势', '波及更广、威力加两成', { m: 1.2, r: 4.4 }]),
   dangkang: P('dangkang', '当康', 2, 'ram', '其状如豚而有牙，其名曰当康，其鸣自叫，见则天下大穰。', '东山经', S('dangkang', '大穰', 2, 1, 10, 0.5, [[0.8, 1.2]], 3, '五谷丰登，回灵力两点', { sp: 2 }), ['满仓', '灵力再多一点', { fx: { sp: 3 } }], ['分穗', '同时回复一成气血', { fx: { sp: 2, heal: 0.1 } }]),
   bo: P('bo', '駮', 3, 'ram', '其状如马而白身黑尾，一角，虎牙爪，音如鼓音，其名曰駮，是食虎豹，可以御兵。', '西山经', S('bo', '御兵', 3, 2, 8, 0.5, [[0.7, 1.4], [0.85, 0.8], [1.0, 1.2]], 2.4, '万兵辟易，断敌之势', { stun: 1 }), ['破阵', '多削两层护甲', { armor: 4 }], ['鼓音', '眩晕加倍', { fx: { stun: 2 } }]),
   jiao: P('jiao', '狡', 3, 'pounce', '其状如犬而豹文，其角如牛，其名曰狡，其音如吠犬，见则其国大穰。', '西山经', S('jiao', '啸月', 3, 1, 7, 0.4, [[0.6, 1.0], [0.75, 1.0]], 3.4, '一啸成刃，月光纵横'), ['连月', '冷却减半', { cd: 3.5 }], ['满月', '威力加四成', { m: 1.4 }]),
   jiuwei: P('jiuwei', '九尾狐', 1, 'bolt', '其状如狐而九尾，其音如婴儿，能食人，食者不蛊。', '南山经', S('jiuwei', '魅火', 1, 2, 9, 0.5, many(9, 0.6, 0.11, 0.36), 1.8, '九尾各引一火，逐敌而去', { slow: 3 }), ['幻尾', '威力加三成', { m: 1.3 }], ['惑心', '改为定身两息', { fx: { bind: 2 } }]),
-  fuzhu: P('fuzhu', '夫诸', 4, 'pounce', '其状如白鹿而四角，名曰夫诸，见则其邑大水。', '中山经', S('fuzhu', '大水', 4, 2, 10, 0.6, [[0.9, 1.4], [1.2, 1.4]], 6, '洪波自足下起，涤荡全场', { slow: 3 }), ['润物', '同时回复一成五', { fx: { slow: 3, heal: 0.15 } }], ['怒潮', '威力加三成', { m: 1.3 }]),
+  fuzhu: P('fuzhu', '夫诸', 4, 'pounce', '其状如白鹿而四角，名曰夫诸，见则其邑大水。', '中山经', S('fuzhu', '大水', 4, 2, 10, 0.6, [[0.9, 1.4], [1.2, 1.4]], 6, '洪波自足下起，涤荡全场', { slow: 3 }), ['润物', '同时回复一成', { fx: { slow: 3, heal: 0.1 } }], ['怒潮', '威力加三成', { m: 1.3 }]),
   chenghuang: P('chenghuang', '乘黄', 0, 'ram', '其状如狐，其背上有角，乘之寿二千岁。', '海外西经', S('chenghuang', '长生', 0, 2, 12, 0.6, [[0.9, 1.6]], 4, '灵木环生，得护体之气', { shield: 0.35 }), ['延年', '护体更厚', { fx: { shield: 0.55 } }], ['轻身', '冷却减去三成', { cd: 8 }]),
   tiangou: P('tiangou', '天狗', 2, 'pounce', '其状如狸而白首，名曰天狗，其音如榴榴，可以御凶。', '西山经', S('tiangou', '食月', 2, 2, 9, 0.6, [[1.1, 3.4]], 3, '吞月而噬，敌甲尽碎', { pull: 2 }, 3), ['御凶', '另得一层护体', { fx: { pull: 2, shield: 0.15 } }], ['蚀日', '威力加三成', { m: 1.3 }]),
 };
@@ -71,17 +71,17 @@ export const MOVES: Record<string, Move> = {
 const F = (id: string, name: string, el: El, hp: number, atk: number, armor: number, speed: number, size: number, script: string, o: Partial<Foe> = {}): Foe => ({ id, name, el, hp, atk, armor, speed, size, script: script.split(' '), ...o });
 export const FOES: Record<string, Foe> = {
   // 小妖：五行各一
-  mob0: F('mob0', '木魅', 0, 90, 8, 1, 2.6, 0.8, 'bite bolts bite', { mob: true }), mob1: F('mob1', '烛鬼', 1, 80, 9, 1, 2.8, 0.8, 'bolts bite bolts', { mob: true }), mob2: F('mob2', '石敢当', 2, 130, 9, 2, 1.8, 1, 'bite nova', { mob: true }), mob3: F('mob3', '剑傀', 3, 100, 10, 1, 3, 0.9, 'dash bite dash', { mob: true }), mob4: F('mob4', '螺女', 4, 90, 8, 1, 2.4, 0.8, 'bolts rain bite', { mob: true }),
+  mob0: F('mob0', '木魅', 0, 150, 11.2, 1, 2.6, 0.8, 'bite bolts bite', { mob: true }), mob1: F('mob1', '烛鬼', 1, 140, 12.6, 1, 2.8, 0.8, 'bolts bite bolts', { mob: true }), mob2: F('mob2', '石敢当', 2, 220, 12.6, 2, 1.8, 1, 'bite nova', { mob: true }), mob3: F('mob3', '剑傀', 3, 180, 14.1, 1, 3, 0.9, 'dash bite dash', { mob: true }), mob4: F('mob4', '螺女', 4, 150, 11.2, 1, 2.4, 0.8, 'bolts rain bite', { mob: true }),
   // 灵兽
-  dangkang: F('dangkang', '当康', 2, 420, 12, 3, 3, 1, 'bite dash bite charge'), wenyao: F('wenyao', '文鳐', 4, 400, 12, 3, 3.4, 1, 'bolts dash rain slam'), bifang: F('bifang', '毕方', 1, 410, 12, 3, 3.4, 1, 'fan bite breath rain'),
-  bo: F('bo', '駮', 3, 460, 13, 3, 4, 1.1, 'dash sweep dash charge'), jiao: F('jiao', '狡', 3, 440, 13, 3, 3.8, 1, 'bite bite sweep nova'), jiuwei: F('jiuwei', '九尾狐', 1, 430, 13, 3, 3.6, 1, 'fan rain bite storm'),
-  fuzhu: F('fuzhu', '夫诸', 4, 470, 13, 3, 3.8, 1.1, 'dash rain nova beam'), chenghuang: F('chenghuang', '乘黄', 0, 480, 13, 3, 4, 1.1, 'dash bolts sweep slam'), tiangou: F('tiangou', '天狗', 2, 470, 14, 3, 4, 1, 'bite dash bite pull'),
-  lushu: F('lushu', '鹿蜀', 0, 420, 12, 3, 3.6, 1, 'dash bolts nova bite'),
+  dangkang: F('dangkang', '当康', 2, 1420, 13.2, 3, 3, 1, 'bite dash bite charge'), wenyao: F('wenyao', '文鳐', 4, 1350, 13.2, 3, 3.4, 1, 'bolts dash rain slam'), bifang: F('bifang', '毕方', 1, 1390, 13.2, 3, 3.4, 1, 'fan bite breath rain'),
+  bo: F('bo', '駮', 3, 1550, 14.5, 3, 4, 1.1, 'dash sweep dash charge'), jiao: F('jiao', '狡', 3, 1480, 14.5, 3, 3.8, 1, 'bite bite sweep nova'), jiuwei: F('jiuwei', '九尾狐', 1, 1460, 14.5, 3, 3.6, 1, 'fan rain bite storm'),
+  fuzhu: F('fuzhu', '夫诸', 4, 1590, 14.5, 3, 3.8, 1.1, 'dash rain nova beam'), chenghuang: F('chenghuang', '乘黄', 0, 1620, 14.5, 3, 4, 1.1, 'dash bolts sweep slam'), tiangou: F('tiangou', '天狗', 2, 1590, 15.4, 3, 4, 1, 'bite dash bite pull'),
+  lushu: F('lushu', '鹿蜀', 0, 1420, 13.2, 3, 3.6, 1, 'dash bolts nova bite'),
   // 恶兽
-  taotie: F('taotie', '饕餮', 2, 1500, 15, 5, 2.6, 1.7, 'sweep slam bolts pull dash storm', { boss: true, text: '羊身人面，其目在腋下，虎齿人爪，其音如婴儿，是食人。', cite: '北山经，郭璞注为饕餮' }),
-  qiongqi: F('qiongqi', '穷奇', 3, 1700, 16, 5, 3.4, 1.7, 'dash fan dash breath storm charge', { boss: true, text: '其状如虎，有翼，食人从首始。', cite: '海内北经' }),
-  taowu: F('taowu', '梼杌', 0, 1900, 17, 6, 3, 1.8, 'slam sweep charge rain nova beam', { boss: true, text: '状如虎而犬毛，长二尺，人面，虎足，猪口牙，搅乱荒中。', cite: '神异经' }),
-  hundun: F('hundun', '混沌', 2, 2300, 18, 6, 2.6, 1.8, 'fan nova beam pull storm slam', { boss: true, text: '其状如黄囊，赤如丹火，六足四翼，浑敦无面目，是识歌舞。', cite: '西山经' }),
+  taotie: F('taotie', '饕餮', 2, 3450, 17.6, 5, 2.6, 1.7, 'sweep slam bolts pull dash storm', { boss: true, text: '羊身人面，其目在腋下，虎齿人爪，其音如婴儿，是食人。', cite: '北山经，郭璞注为饕餮' }),
+  qiongqi: F('qiongqi', '穷奇', 3, 3500, 18.0, 5, 3.4, 1.7, 'dash fan dash breath storm charge', { boss: true, text: '其状如虎，有翼，食人从首始。', cite: '海内北经' }),
+  taowu: F('taowu', '梼杌', 0, 4500, 22.5, 6, 3, 1.8, 'slam sweep charge rain nova beam', { boss: true, text: '状如虎而犬毛，长二尺，人面，虎足，猪口牙，搅乱荒中。', cite: '神异经' }),
+  hundun: F('hundun', '混沌', 2, 4900, 21.4, 6, 2.6, 1.8, 'fan nova beam pull storm slam', { boss: true, text: '其状如黄囊，赤如丹火，六足四翼，浑敦无面目，是识歌舞。', cite: '西山经' }),
 };
 
 // ---------- 心法 ----------

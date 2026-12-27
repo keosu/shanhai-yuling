@@ -1,27 +1,29 @@
-/** 用三种打法各自对局,检查难度:乱打应当输,懂五行应当赢。 */
-import { Battle, FOES } from '../src/core/battle.ts';
-// 可选参数:气血 攻击 护体,用来试数值
-const [hp0, atk0, ar0] = process.argv.slice(2).map(Number); if (hp0) Object.assign(FOES.taotie, { hp: hp0, atk: atk0, armor: ar0 });
-const T = ['lushu', 'wenyao', 'bifang'];
-let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-const clone = (b) => { const c = Object.create(Battle.prototype); Object.assign(c, structuredClone({ ...b })); return c; };
-const acts = (b) => { const o = []; for (const i of [0, 1, 2]) { for (const g of [false, true]) if (!b.why(i, g)) o.push((x) => x.act(i, g)); if (b.canGuard(i)) o.push((x) => x.guard(i)); } if (!b.whySeal()) o.push((x) => x.seal()); return o; };
-const value = (b) => b.over === 'win' || b.over === 'sealed' ? 1e4 - b.turn * 20 + b.units.reduce((s, u) => s + u.hp, 0) : b.over === 'lose' ? -1e4 : b.units.reduce((s, u) => s + (u.hp > 0 ? 45 + u.hp : 0), 0) * 1.1 - b.foe.hp - b.foe.armor * 14 + (b.foe.broken ? 45 : 0);
-/** 枚举本回合全部出招组合 */
-const lines = (b) => { const out = []; const go = (s) => { const e = clone(s); e.end(); out.push(e); if (!s.over) for (const a of acts(s)) { const n = clone(s); a(n); if (n.over) out.push(n); else go(n); } }; go(b); return out; };
-const smart = (b) => lines(b).map((x) => [x.over ? value(x) : Math.max(...lines(x).map(value)), x]).reduce((m, o) => (o[0] > m[0] ? o : m))[1];
-const casual = (b) => lines(b).map((x) => [value(x), x]).reduce((m, o) => (o[0] > m[0] ? o : m))[1];
-const random = (b) => { const n = clone(b); for (let k = 0; k < 4 && !n.over; k++) { const a = acts(n); if (!a.length) break; a[Math.floor(rnd() * a.length)](n); } n.end(); return n; };
-/** 只按固定顺序普攻,不看五行;六种顺序取平均 */
-const ORD = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-const mash = (b, k) => { const n = clone(b); for (const i of ORD[k % 6]) if (!n.over) n.act(i, false); n.end(); return n; };
-const run = (team, foe, o, f, N) => { let win = 0, turns = 0, hp = 0, all = 0; for (let k = 0; k < N; k++) { let b = new Battle(team, foe, o); all = b.units.reduce((q, u) => q + u.max, 0); while (!b.over && b.turn < 40) b = f(b, k); if (b.over === 'win' || b.over === 'sealed') { win++; turns += b.turn; hp += b.units.reduce((q, u) => q + u.hp, 0); } } return `${((win / N) * 100).toFixed(0).padStart(3)}%${win ? ` ${(turns / win).toFixed(1)}回合 余${((hp / win / all) * 100).toFixed(0)}%` : ''}`; };
-const WAYS = [['熟手', casual, 1], ['只按普攻', mash, 6], ['随机', random, 200]], D = ['dangkang', 'wenyao', 'bifang'], N = ['lushu', 'dangkang', 'bifang'];
-const show = (title, team, foe, o = {}) => console.log(title.padEnd(16, '\u3000'), WAYS.map(([n, f, k]) => `${n} ${run(team, foe, o, f, k)}`).join('  |  '));
-if (hp0) show('饕餮', T, 'taotie'); else {
-  console.log('同层 深思  当康', run(T, 'dangkang', {}, smart, 1), ' 饕餮', run(T, 'taotie', {}, smart, 1));
-  show('当康 一层', T, 'dangkang'); show('毕方 一层', T, 'bifang'); show('毕方 五层', T, 'bifang', { lv: 5, foeLv: 5 }); show('文鳐 原队', T, 'wenyao'); show('文鳐 带当康', N, 'wenyao'); show('文鳐 五层带当康', N, 'wenyao', { lv: 5, foeLv: 5 });
-  for (const lv of [1, 3, 5, 6, 8, 10]) show(`${lv}层战六层饕餮`, T, 'taotie', { lv, foeLv: 6 });
-  show('当康替鹿蜀 六层', D, 'taotie', { lv: 6, foeLv: 6 }); for (const a of [['xu'], ['sheng'], ['hou'], ['hou', 'feng'], ['hou', 'cang'], ['hou', 'gui']]) show(`六层 ${a.join('+')}`, T, 'taotie', { lv: 6, foeLv: 6, arts: a });
-  show('十层战十层', T, 'taotie', { lv: 10, foeLv: 10 }); for (const a of ['liu', 'cheng', 'yu']) show(`十层 hou+feng+${a}`, T, 'taotie', { lv: 10, foeLv: 10, arts: ['hou', 'feng', a] });
+/** 数值检查:几种打法各自对局。用法 node tools/balance.mjs [局数] */
+import { Duel, inZone, HERO } from '../src/core/duel.ts';
+import { REALMS } from '../src/core/data.ts';
+const N = +(process.argv[2] ?? 12), F = { x: 0, z: 0, r: 9.5 };
+/** 走位:站桩 / 随意游走 / 见红就躲 */
+const MOVE = {
+  idle: () => [0, 0],
+  stroll: (d) => { const f = d.aim() ?? F, a = Math.atan2(d.hero.x - f.x, d.hero.z - f.z) + 0.5, R = 4.6; return [f.x + Math.sin(a) * R - d.hero.x, f.z + Math.cos(a) * R - d.hero.z]; },
+  dodge: (d, s) => { const h = d.hero, z = d.zones.find((q) => !q.soft && (q.live > 0 || q.t < 0.75) && inZone(q, h.x, h.z, 0.3)); if (z) { if (h.dashCd <= 0 && z.t < 0.18 && !z.live) d.dash(0); if (z.k === 'circle') return [h.x - z.x || 0.1, h.z - z.z || 0.1]; const c = Math.cos(z.yaw), q = Math.sin(z.yaw), side = (h.x - z.x) * c - (h.z - z.z) * q >= 0 ? 1 : -1; return [c * side, -q * side]; } if (d.shots.some((q) => Math.hypot(q.x - h.x, q.z - h.z) < 1.5) && h.dashCd <= 0 && s.r() < 0.5) d.dash(0); return MOVE.stroll(d); },
+};
+const mk = (seed) => { let a = seed * 7919; return () => ((a = (a * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); };
+export function play(set, way, seed, pol = 'auto') {
+  const d = new Duel({ field: F, at: { x: 0, z: 7 }, seed, ...set }), r = mk(seed), s = { r }, src = { sword: 0, pet: 0, skill: 0, burn: 0, wheel: 0 }; d.auto = pol === 'auto'; let n = 0;
+  while (!d.over && d.t < 240) {
+    const [x, z] = MOVE[way](d, s), l = Math.hypot(x, z), v = 4.9 / 60; if (l > 0.3 && d.hero.lock <= 0) { d.hero.x += (x / l) * v; d.hero.z += (z / l) * v; } d.hero.x += d.hero.px / 60; d.hero.z += d.hero.pz / 60; const e = Math.hypot(d.hero.x, d.hero.z); if (e > 9) { d.hero.x *= 9 / e; d.hero.z *= 9 / e; }
+    if (pol === 'mash' && ++n % 30 === 0) { const o = d.slots.map((_, i) => i).filter((i) => d.can(i)); if (o.length) d.cast(o[Math.floor(r() * o.length)]); if (d.sealable() >= 0) d.seal(); }
+    d.step(1 / 60); for (const q of d.ev) if (q.t === 'hit') src[q.src] += q.dmg; d.ev.length = 0;
+  }
+  return { r: d.over, t: d.t, hp: d.hero.hp / d.hero.max, src, wheels: d.wheels, best: d.best, taken: d.taken / d.hero.max };
+}
+const sum = (a, f) => a.reduce((q, x) => q + f(x), 0) / a.length;
+const row = (name, set, ways = [['站桩随心', 'idle', 'auto'], ['游走乱按', 'stroll', 'mash'], ['躲闪随心', 'dodge', 'auto']]) => console.log(name.padEnd(14, '\u3000') + ways.map(([n, w, p]) => { const a = Array.from({ length: N }, (_, i) => play(set, w, i + 1, p)), tot = sum(a, (x) => Object.values(x.src).reduce((q, y) => q + y, 0)); return `${n} 胜${String(Math.round(sum(a, (x) => +(x.r !== 'lose')) * 100)).padStart(3)}% ${sum(a, (x) => x.t).toFixed(0)}s 余${(sum(a, (x) => x.hp) * 100).toFixed(0)}% 轮${sum(a, (x) => x.wheels).toFixed(1)} 剑${Math.round((sum(a, (x) => x.src.sword) / tot) * 100)}兽${Math.round((sum(a, (x) => x.src.pet) / tot) * 100)}招${Math.round((sum(a, (x) => x.src.skill + x.src.burn + x.src.wheel) / tot) * 100)}`; }).join(' | '));
+if (process.argv[1].endsWith('balance.mjs')) {
+  const T0 = { sword: 'qingshuang', baos: ['bajiao'], team: ['lushu', 'wenyao', 'bifang'], arts: [] }, T1 = { ...T0, baos: ['bajiao', 'fantian'] }, T5 = { ...T1, swordRank: 2, arts: ['hou', 'gui', 'tong', 'zhou'], hpUp: 4 };
+  for (const [i, R] of REALMS.entries()) { const lv = R.lv, T = i ? T1 : T0, w = (id, l = lv) => [[{ id, lv: l }]];
+    for (const p of R.pets) row(`${p} ${lv}`, { ...T, lv, waves: w(p) }); row(`群妖 ${lv + 4}`, { ...T, lv: lv + 4, waves: [R.mobs.slice(0, 2), R.mobs, [...R.mobs, R.mobs[0]]].map((x) => x.map((id) => ({ id, lv: lv + 4 }))) });
+    row(`${R.boss} ${lv + 9}`, { ...(i > 1 ? T5 : T1), lv: lv + 9, waves: w(R.boss, lv + 9) }); }
+  row('饕餮 低三层', { ...T1, lv: 7, waves: [[{ id: 'taotie', lv: 10 }]] });
 }
