@@ -3,7 +3,7 @@ import { G, GLSL_NOISE } from '../render/shared';
 import { V, box, canvasTex, merge, tint, tube } from '../render/geo';
 import { ease, tw, wait } from '../core/anim';
 import { rng } from '../core/noise';
-import { blockers, groundH } from './layout';
+import { block, groundH, unblock, type Block } from './layout';
 import { CRY, GLOW, ROCK, VC, keep } from './mats';
 import { TONE } from './portal';
 import { STONES } from './ground';
@@ -36,7 +36,7 @@ export class Props {
   constructor(private scene: THREE.Object3D, private pre: { theme(): Theme }) {}
   clear() { for (const o of this.list.slice()) o.p.remove(); }
   make(kind: PropKind, at: { x: number; z: number }, el = 3, yaw = 0): Prop {
-    const T = this.pre.theme(), root = new THREE.Group(), y = groundH(at.x, at.z), col = kind === 'chest' ? 0xffd27a : kind === 'spring' ? 0x7fdcf0 : kind === 'stele' ? 0x9cf0d0 : TONE[el], aura = new Aura(col, kind === 'spring' ? 1.75 : 1.35); root.position.set(at.x, y, at.z); root.rotation.y = yaw; root.add(aura.g); const block = { x: at.x, z: at.z, r: kind === 'spring' ? 1.2 : 0.75 }; blockers.push(block);
+    const T = this.pre.theme(), root = new THREE.Group(), y = groundH(at.x, at.z), col = kind === 'chest' ? 0xffd27a : kind === 'spring' ? 0x7fdcf0 : kind === 'stele' ? 0x9cf0d0 : TONE[el], aura = new Aura(col, kind === 'spring' ? 1.75 : 1.35); root.position.set(at.x, y, at.z); root.rotation.y = yaw; root.add(aura.g); const own = block(at.x, at.z, kind === 'spring' ? 1.2 : 0.75);
     let anim = (_dt: number, _t: number) => {}, act: () => Promise<void> = async () => {}, used = false; const lift = (d: number, to: number) => { const a = aura.k.value; return tw(d, (k) => { aura.k.value = a + (to - a) * k; }, ease.out); };
     if (kind === 'chest') {
       root.add(mesh([bx(1.5, 0.24, 1.1, 0, 0.1, 0, T.stoneD, T.stone), bx(1.25, 0.2, 0.86, 0, 0.32, 0, T.stoneD, T.stone)])); const W = 0.92, D = 0.6, lac = 0x6c2a24, lac2 = 0x8f3c30, g = 0xd8b060;
@@ -55,17 +55,18 @@ export class Props {
       act = async () => { void lift(0.6, 1.6); await tw(0.7, (k) => { J.value = 0.12 + k * 0.95; }, ease.over); await wait(0.5); void tw(1.2, (k) => { J.value = 1.07 - k * 0.85; }); void lift(1.2, 0.35); };
     } else {
       const H = 2.3; root.add(mesh([tint(new THREE.SphereGeometry(0.8, 16, 10).scale(1, 0.5, 1.35).translate(0, 0.24, -0.02), T.stoneD, T.stone), tint(new THREE.SphereGeometry(0.25, 10, 8).translate(0, 0.42, 1.12), T.stoneD, T.stone), ...[-1, 1].flatMap((s) => [-0.6, 0.6].map((z) => tint(new THREE.SphereGeometry(0.22, 8, 6).scale(1, 0.6, 1.35).translate(s * 0.66, 0.1, z), T.stoneD))), bx(1.24, H, 0.28, 0, 0.55 + H / 2, 0, T.stoneD, T.stone), tint(new THREE.CylinderGeometry(0.66, 0.66, 0.34, 24, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0.55 + H, 0), T.stone), tint(new THREE.TorusGeometry(0.42, 0.05, 6, 20, 5).translate(0, 0.62 + H + 0.12, 0.18), T.stoneD)]));
-      const map = inscription(), K = { value: 0.0 }, face = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 1.62).translate(0, 1.72, 0.146), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...G, tM: { value: map }, uCol: aura.col, uR: K }, vertexShader: PLAIN, fragmentShader: 'uniform sampler2D tM; uniform vec3 uCol; uniform float uTime,uR; varying vec2 vU; void main(){ float t=texture2D(tM,vU).r; float col=floor((1.-vU.x)*5.95), ord=(col+(1.-vU.y))/6., lit=smoothstep(ord-.02,ord+.05,uR*1.12-.04), hot=smoothstep(.12,.0,abs(ord-uR*1.12))*step(.001,uR)*step(uR,.999); vec3 c=mix(vec3(.17,.16,.14),mix(uCol,vec3(1.),.35)*(1.35+hot*2.),max(lit,.12+.10*sin(uTime*1.6+ord*9.))); gl_FragColor=vec4(c,t); }' })); face.userData.map = map; face.renderOrder = 5; root.add(face); const old = this.remove; void old;
+      const map = inscription(), K = { value: 0.0 }, face = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 1.62).translate(0, 1.72, 0.146), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...G, tM: { value: map }, uCol: aura.col, uR: K }, vertexShader: PLAIN, fragmentShader: 'uniform sampler2D tM; uniform vec3 uCol; uniform float uTime,uR; varying vec2 vU; void main(){ float t=texture2D(tM,vU).r; float col=floor((1.-vU.x)*5.95), ord=(col+(1.-vU.y))/6., lit=smoothstep(ord-.02,ord+.05,uR*1.12-.04), hot=smoothstep(.12,.0,abs(ord-uR*1.12))*step(.001,uR)*step(uR,.999); vec3 c=mix(vec3(.17,.16,.14),mix(uCol,vec3(1.),.35)*(1.35+hot*2.),max(lit,.12+.10*sin(uTime*1.6+ord*9.))); gl_FragColor=vec4(c,t); }' })); face.userData.map = map; face.renderOrder = 5; root.add(face);
       act = async () => { void lift(1.3, 1.3); await tw(1.4, (k) => { K.value = k; }, ease.lin); await wait(0.2); void lift(1.4, 0.4); }; (face.material as THREE.ShaderMaterial).addEventListener('dispose', () => map.dispose());
     }
     const touch = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2.8, 8).translate(0, 1.3, 0), new THREE.MeshBasicMaterial({ visible: false })); root.add(touch); this.scene.add(root);
     const me = { p: null as unknown as Prop, tick: (dt: number, t: number) => anim(dt, t), light: { p: V(at.x, y + 1.3, at.z), c: col, d: 8 } };
-    me.p = { x: at.x, z: at.z, root, touch, use: async () => { if (used) return; used = true; await act(); }, remove: () => this.remove(me, block) }; this.list.push(me); return me.p;
+    me.p = { x: at.x, z: at.z, root, touch, use: async () => { if (used) return; used = true; await act(); }, remove: () => this.remove(me, own) }; this.list.push(me); return me.p;
   }
-  private remove = (me: Props['list'][number], block: { x: number; z: number; r: number }) => {
-    const i = this.list.indexOf(me); if (i < 0) return; this.list.splice(i, 1); const j = blockers.indexOf(block); if (j >= 0) blockers.splice(j, 1); me.p.root.removeFromParent();
+  private remove = (me: Props['list'][number], own: Block) => {
+    const i = this.list.indexOf(me); if (i < 0) return; this.list.splice(i, 1); unblock(own); me.p.root.removeFromParent();
     me.p.root.traverse((o) => { const m = o as THREE.Mesh; if (!m.geometry) return; if (!m.geometry.userData.keep) m.geometry.dispose(); const t = m.material as THREE.Material; if (t !== VC && t !== ROCK && t !== CRY && t !== GLOW) t.dispose(); });
   };
-  tick(dt: number, t: number) { for (const o of this.list) o.tick(dt, t); }
+  /** 远处的不画也不动 */
+  tick(dt: number, t: number, pos: THREE.Vector3) { for (const o of this.list) { const near = (o.p.root.visible = Math.hypot(o.p.x - pos.x, o.p.z - pos.z) < 56); if (near) o.tick(dt, t); } }
 }
 export { keep };

@@ -191,6 +191,7 @@ export async function loadHero(scene: THREE.Scene) {
   let phase = 0, yaw = 0, turn = 0, shot: THREE.AnimationAction | null = null, shotW = 0, shotEnd = 0, lookY = 0, blinkT = 2, w = 0;
   const pv = V(0, 0, 0), sway = V(0, 0, 0), sv = V(0, 0, 0), sp = V(0, 0, 0), ssv = V(0, 0, 0), down = [true, true];
   const Y = V(0, 1, 0), hq = hb.quaternion.clone(), cq = cb.quaternion.clone();
+  const rideP = V(0, 0, 0), rideQ = new THREE.Quaternion(), rideR = new THREE.Quaternion(), rideE = new THREE.Euler(0, 0, 0, 'YXZ');
   return {
     root, sword, gait: { walk: mw, run: mr },
     onStep: null as null | ((p: THREE.Vector3, speed: number) => void),
@@ -207,10 +208,10 @@ export async function loadHero(scene: THREE.Scene) {
       root.rotation.order = 'YXZ'; root.rotation.y = yaw;
       const ax = (vel.x - pv.x) / dt, az = (vel.z - pv.z) / dt; pv.copy(vel);
       const fwdA = ax * Math.sin(yaw) + az * Math.cos(yaw);
-      root.rotation.x = lerp(root.rotation.x, clamp(speed * 0.013 + fwdA * 0.006, -0.12, 0.17), 1 - Math.exp(-dt * 8));
-      root.rotation.z = lerp(root.rotation.z, clamp(-turn * speed * 0.0062, -0.16, 0.16), 1 - Math.exp(-dt * 7));
+      root.rotation.x = lerp(root.rotation.x, clamp(speed * 0.013 + fwdA * 0.006, -0.12, 0.17) + this.ride * 0.06, 1 - Math.exp(-dt * 8));
+      root.rotation.z = lerp(root.rotation.z, clamp(-turn * speed * 0.0062, -0.16, 0.16) * (1 + this.ride), 1 - Math.exp(-dt * 7));
       // 走跑混合，相位同步，步幅随速度
-      const kr = smooth(2.1, 3.9, speed), mv = smooth(0.08, 0.9, speed), stride = lerp(mw.stride, mr.stride, kr);
+      const R = this.ride, kr = smooth(2.1, 3.9, speed), mv = smooth(0.08, 0.9, speed) * (1 - R), stride = lerp(mw.stride, mr.stride, kr);
       phase = (phase + (dt * speed) / Math.max(0.4, stride)) % 1; walk.time = phase * mw.D; run.time = phase * mr.D;
       if (shot) { shotEnd -= dt; shotW = shotEnd > 0.18 ? Math.min(1, shotW + dt * 8) : Math.max(0, shotW - dt * 6); shot.setEffectiveWeight(upper ? shotW * 9 : shotW); if (shotEnd <= 0 && shotW <= 0) { shot.stop(); shot = null; } }
       const b = shot && !upper ? 1 - shotW : 1; idle.setEffectiveWeight(b * (1 - mv)); walk.setEffectiveWeight(b * mv * (1 - kr)); run.setEffectiveWeight(b * mv * kr);
@@ -227,13 +228,13 @@ export async function loadHero(scene: THREE.Scene) {
       w = lerp(w, Math.min(1, speed / 5), 1 - Math.exp(-dt * 5)); hd.ribbon.rotation.x = 0.1 + Math.sin(t * 2.2) * 0.06 - sway.z * 1.5; hd.ribbon.rotation.z = Math.sin(t * 1.7) * 0.07 - sway.x * 0.8;
       // 落脚
       root.updateMatrixWorld(true);
-      if (speed > 0.5) feet.forEach((f, i) => { f.getWorldPosition(q); const on = q.y - root.position.y < Math.min(mw.lo, mr.lo) + 0.07; if (on && !down[i]) this.onStep?.(q.setY(root.position.y).clone(), speed); down[i] = on; });
-      blob.position.set(root.position.x, root.position.y + 0.035, root.position.z);
+      if (speed > 0.5 && this.ride < 0.3) feet.forEach((f, i) => { f.getWorldPosition(q); const on = q.y - root.position.y < Math.min(mw.lo, mr.lo) + 0.07; if (on && !down[i]) this.onStep?.(q.setY(root.position.y).clone(), speed); down[i] = on; });
+      blob.position.set(root.position.x, root.position.y + 0.035 - this.lift, root.position.z);
       // 飞剑：悬于肩后，带惯性地跟随
       const want = V(0.62, 1.62 + Math.sin(t * 1.6) * 0.07, -0.72).applyAxisAngle(Y, yaw).add(root.position); if (sp.lengthSq() === 0) sp.copy(want);
-      ssv.addScaledVector(want.sub(sp), 46 * dt).multiplyScalar(Math.exp(-dt * 8.5)); sp.addScaledVector(ssv, dt * 1); if (!this.swordHeld) { sword.position.copy(sp); sword.rotation.set(0.12 + w * 0.75, yaw, 0.2 + Math.sin(t * 1.1) * 0.05); }
+      ssv.addScaledVector(want.sub(sp), 46 * dt).multiplyScalar(Math.exp(-dt * 8.5)); sp.addScaledVector(ssv, dt * 1); if (!this.swordHeld) { sword.position.copy(sp); sword.rotation.set(0.12 + w * 0.75, yaw, 0.2 + Math.sin(t * 1.1) * 0.05); if (this.ride > 0) { rideP.set(Math.sin(yaw) * 0.75, -0.05, Math.cos(yaw) * 0.75).add(root.position); rideQ.setFromEuler(rideE.set(-Math.PI / 2, yaw, 0)); rideQ.multiply(rideR.setFromAxisAngle(Y, -root.rotation.z * 1.4)); const k = this.ride * this.ride * (3 - 2 * this.ride); sword.position.lerp(rideP, k); sword.quaternion.slerp(rideQ, k); } sword.scale.setScalar(1.05 + this.ride); }
     },
-    swordHeld: false,
+    swordHeld: false, /** 御剑：零为步行，一为踏剑 */ ride: 0, /** 离地的高度，影子据此留在地上 */ lift: 0,
     get yaw() { return yaw; },
     face(y: number) { yaw = y; turn = 0; },
   };

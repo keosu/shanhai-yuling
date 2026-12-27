@@ -1,0 +1,66 @@
+/** 舆图：一域的俯视水墨小图。宣纸为底，山以墨皴，水敷石青，林点花青赭石；云雾与标记由界面另画。 */
+import { clamp, lerp, noise3, rng, smooth } from '../core/noise';
+import { terrainH } from './layout';
+import { ALTAR, BRIDGE, PAVILION } from './home';
+import { GIANT, KIT, LOOKS } from './looks';
+import { spanY, type Site } from './site';
+
+type RGB = [number, number, number];
+const hex = (h: number): RGB => [(h >> 16) & 255, (h >> 8) & 255, h & 255], mix = (a: RGB, b: RGB, k: number): RGB => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)], css = (c: RGB, a = 1) => `rgba(${c.map((v) => Math.round(v)).join()},${a})`;
+const PAPER: RGB = [235, 225, 200], INK: RGB = [58, 54, 50], OCHRE: RGB = [150, 104, 62];
+/** 水色：石青、冰白、丹砂、淡墨 */
+const WATER: Record<string, RGB> = { water: [126, 164, 172], ice: [198, 214, 220], lava: [196, 98, 62], ink: [186, 184, 176] };
+/** 林木的点色 */
+const TREE: [RegExp, RGB][] = [[/peach|azalea$|coral/, [206, 142, 146]], [/maple|bush2|ember/, [184, 106, 66]], [/ginkgo/, [206, 164, 84]], [/plum/, [176, 66, 62]], [/snow|spike|ice/, [132, 152, 160]], [/ink|dead|obsidian/, [92, 92, 90]], [/glow|star|void/, [126, 124, 176]], [/pine/, [84, 112, 98]], [/./, [118, 140, 98]]];
+const FORM: Record<string, string> = { pagoda: 'tower', stupa: 'tower', furnace: 'tower', armillary: 'tower', obelisk: 'tower', mast: 'tower', goldhall: 'hall', fallenhall: 'hall', waterhouse: 'hall', bell: 'roof', pavilion: 'roof', pavilionink: 'roof', kiosk: 'roof', kioskink: 'roof', thatch: 'roof', hut: 'roof', bamboohut: 'roof', redwall: 'arch', icearch: 'arch', brokenarch: 'arch', ringgate: 'arch', colonnade: 'arch', waterfall: 'fall', ship: 'boat', boat: 'boat', ribs: 'bone', skull: 'bone', vertebra: 'bone' };
+
+export function chart(site: Site, px = 512): { canvas: HTMLCanvasElement; at(x: number, z: number): [number, number] } {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = px; const g = canvas.getContext('2d')!, H = site.half, L = LOOKS[site.look], r = rng(site.seed + 5), u = px / (H * 2), X = (x: number) => (x + H) * u, k = px / 512;
+  // ---------- 底：地形浓淡 ----------
+  const N = 256, d = (H * 2) / N, h = new Float32Array((N + 1) * (N + 1)); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) h[j * (N + 1) + i] = terrainH(i * d - H, j * d - H);
+  const low = document.createElement('canvas'); low.width = low.height = N; const lg = low.getContext('2d')!, im = lg.createImageData(N, N), D = im.data, land = mix(mix(hex(L.pal.grass[0]), hex(L.pal.grass[1]), 0.5), PAPER, 0.62), rock = mix(hex(L.pal.rock[0]), PAPER, 0.35), wash = WATER[L.pal.water.kind] ?? WATER.water, fall = site.relief.fall, wet = site.wet;
+  for (let j = 0, q = 0; j < N; j++) for (let i = 0; i < N; i++, q += 4) {
+    const p = j * (N + 1) + i, y = h[p], ex = (h[p + 1] - y) / d, ez = (h[p + N + 1] - y) / d, st = Math.sqrt(ex * ex + ez * ez), lit = clamp(0.5 + (ex * 0.7 + ez * 0.9) * -0.32, 0, 1), grain = noise3(i * 0.09, 1, j * 0.09); let c: RGB;
+    if (wet && y < 0) c = mix(mix(PAPER, wash, 0.62), wash, smooth(-0.2, -1.7, y) * 0.8 + grain * 0.15);
+    else if (fall && y < -3) c = mix([240, 233, 214], [206, 204, 196], grain * 0.55); // 云海留白
+    else { c = mix(land, rock, clamp(smooth(4.5, 13, y) * 0.75 + smooth(0.7, 1.6, st) * 0.4)); c = mix(c, INK, clamp((0.5 - lit) * 0.75 * smooth(0.12, 0.9, st)) + smooth(0.9, 2.4, st) * 0.16); c = mix(c, PAPER, clamp((lit - 0.5) * 0.9 * smooth(0.12, 0.9, st)) + 0.1 + grain * 0.14); }
+    const e = Math.max(Math.abs(i - N / 2), Math.abs(j - N / 2)) / (N / 2); if (e > 0.9) c = mix(c, PAPER, smooth(0.9, 1, e) * 0.7); D[q] = c[0]; D[q + 1] = c[1]; D[q + 2] = c[2]; D[q + 3] = 255;
+  }
+  lg.putImageData(im, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(low, 0, 0, px, px); g.lineCap = g.lineJoin = 'round';
+  // 岸线与崖沿，一笔淡墨
+  const edge = fall ? -3 : 0; if (wet || fall) { g.beginPath(); for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) { const p = j * (N + 1) + i, a = h[p] < edge, b = h[p + 1] < edge, c = h[p + N + 1] < edge, w = px / N; if (a !== b) { g.moveTo((i + 1) * w, j * w); g.lineTo((i + 1) * w, (j + 1) * w); } if (a !== c) { g.moveTo(i * w, (j + 1) * w); g.lineTo((i + 1) * w, (j + 1) * w); } } g.strokeStyle = css(INK, 0.42); g.lineWidth = 1.5 * k; g.stroke(); }
+  // ---------- 山：高处各起一座小峰 ----------
+  const line = (w: number, c: string, f: () => void) => { g.beginPath(); f(); g.strokeStyle = c; g.lineWidth = w * k; g.stroke(); };
+  { const S = 12; for (let z = -H + 4; z < H; z += S) for (let x = -H + 4; x < H; x += S) {
+    const a = x + (r() - 0.5) * 9, b = z + (r() - 0.5) * 8, y = terrainH(a, b); if (y < 8.2 || r() < 0.3) continue; const w = (5 + r() * 3.5) * u * 0.8, t = w * (0.8 + clamp((y - 8) / 14) * 0.7), cx = X(a), cy = X(b), m = cx + (r() - 0.5) * w * 0.4;
+    const f = g.createLinearGradient(cx, cy - t, cx, cy + w * 0.2); f.addColorStop(0, css(mix(rock, INK, 0.3), 0.8)); f.addColorStop(1, css(rock, 0)); g.beginPath(); g.moveTo(cx - w, cy); g.quadraticCurveTo(m - w * 0.35, cy - t * 0.45, m, cy - t); g.quadraticCurveTo(m + w * 0.3, cy - t * 0.5, cx + w, cy); g.fillStyle = f; g.fill();
+    line(1.3, css(INK, 0.55), () => { g.moveTo(cx - w, cy); g.quadraticCurveTo(m - w * 0.35, cy - t * 0.45, m, cy - t); g.quadraticCurveTo(m + w * 0.3, cy - t * 0.5, cx + w, cy); }); line(0.9, css(INK, 0.35), () => { for (let i = 1; i < 4; i++) { g.moveTo(m + w * 0.08 * i, cy - t + t * 0.2 * i); g.lineTo(m + w * 0.18 * i, cy - t + t * 0.2 * i + t * 0.3); } });
+  } }
+  // ---------- 路、桥、阶 ----------
+  const way = (main: boolean) => { for (const t of site.trails) if (t.main === main) { g.moveTo(X(t.p[0][0]), X(t.p[0][1])); for (const [x, z] of t.p.slice(1)) g.lineTo(X(x), X(z)); } };
+  line(6.4, css(mix(PAPER, OCHRE, 0.12), 0.75), () => way(true)); g.setLineDash([2.2 * k, 4 * k]); line(1.9, css(OCHRE, 0.8), () => way(false)); g.setLineDash([]); line(2.7, css(OCHRE, 0.85), () => way(true));
+  for (const c of site.camps) { g.beginPath(); g.arc(X(c.x), X(c.z), c.r * u, 0, 7); g.fillStyle = css(mix(PAPER, OCHRE, 0.16), 0.6); g.fill(); g.setLineDash([3 * k, 3.4 * k]); line(1.2, css(OCHRE, 0.6), () => g.arc(X(c.x), X(c.z), c.r * u, 0, 7)); g.setLineDash([]); }
+  for (const s of site.spans) { const dx = X(s.bx) - X(s.ax), dy = X(s.bz) - X(s.az), l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, w = Math.max(2.6 * k, s.w * u), up = spanY(s, 0.5) - lerp(s.ya, s.yb, 0.5) > 0.4 ? 0.18 : 0; g.beginPath(); g.moveTo(X(s.ax), X(s.az)); g.lineTo(X(s.bx), X(s.bz)); g.lineCap = 'butt'; g.strokeStyle = css([222, 200, 160]); g.lineWidth = w * 2; g.stroke(); g.lineCap = 'round'; line(1.3, css(INK, 0.8), () => { for (const e of [-1, 1]) { const m = l * up * (nx * e + ny * e > 0 ? 1 : 0.6); g.moveTo(X(s.ax) + nx * w * e, X(s.az) + ny * w * e); g.quadraticCurveTo((X(s.ax) + X(s.bx)) / 2 + nx * w * e, (X(s.az) + X(s.bz)) / 2 + ny * w * e - m, X(s.bx) + nx * w * e, X(s.bz) + ny * w * e); } }); line(0.8, css(INK, 0.5), () => { const n = Math.max(2, Math.round(l / (4 * k))); for (let i = 1; i < n; i++) { const x = X(s.ax) + (dx * i) / n, y = X(s.az) + (dy * i) / n; g.moveTo(x - nx * w, y - ny * w); g.lineTo(x + nx * w, y + ny * w); } }); }
+  for (const s of site.stairs) { const dx = X(s.bx) - X(s.ax), dy = X(s.bz) - X(s.az), l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * s.w * u, ny = (dx / l) * s.w * u, n = Math.max(3, Math.round(l / (2.8 * k))); line(1.2, css(INK, 0.6), () => { for (let i = 0; i <= n; i++) { const x = X(s.ax) + (dx * i) / n, y = X(s.az) + (dy * i) / n; g.moveTo(x - nx, y - ny); g.lineTo(x + nx, y + ny); } }); }
+  // ---------- 林木与屋舍，自北而南叠画 ----------
+  const giant = GIANT[site.look][0], woods = new Set([...L.trees.map((t) => t[0]), giant, ...(site.bone === 'home' ? ['pine', 'peach', 'round', 'mapleR'] : [])]), marks: [number, () => void][] = [];
+  for (const s of site.sown) { if (!woods.has(s.k) || Math.max(Math.abs(s.x), Math.abs(s.z)) > H - 2) continue; const big = s.k === giant && s.s >= GIANT[site.look][1] * 0.98 ? 2 : 1, R = (big > 1 ? 7.4 : 3.1 + s.s) * k, x = X(s.x), y = X(s.z), c = TREE.find((t) => t[0].test(s.k))![1]; marks.push([s.z, () => { line(big > 1 ? 1.8 : 1, css(INK, 0.6), () => { g.moveTo(x, y + R * 0.9); g.lineTo(x, y - R * 0.2); }); g.beginPath(); for (const [a, b, q] of [[-0.5, -0.35, 0.68], [0.5, -0.4, 0.66], [0, -0.95, 0.76]]) { g.moveTo(x + (a + q) * R, y + b * R); g.arc(x + a * R, y + b * R, q * R, 0, 7); } g.fillStyle = css(mix(c, PAPER, 0.14), 0.88); g.fill(); if (big > 1) line(1, css(INK, 0.45), () => { g.arc(x, y - R * 0.95, R * 0.76, 3.4, 6.1); }); }]); }
+  const seats: { id: string; x: number; z: number; s: number }[] = site.items.slice(); if (site.bone === 'home') { // 手工地图的坛、桥、坊、榭不在摆件之列
+    seats.push({ id: 'pavilion', x: PAVILION.x, z: PAVILION.z, s: 1 }, { id: 'redwall', x: 5, z: -5, s: 1.2 }); const ax = X(ALTAR.x), az = X(ALTAR.z), R = ALTAR.r * u; g.beginPath(); g.arc(ax, az, R, 0, 7); g.fillStyle = css([206, 200, 182]); g.fill(); line(1.4, css(INK, 0.7), () => { for (const q of [1, 0.72, 0.3]) { g.moveTo(ax + R * q, az); g.arc(ax, az, R * q, 0, 7); } }); const w = BRIDGE.w * u, x = X(BRIDGE.x), y0 = X(BRIDGE.z - BRIDGE.half), y1 = X(BRIDGE.z + BRIDGE.half); g.fillStyle = css([226, 218, 198]); g.fillRect(x - w, y0, w * 2, y1 - y0); line(1.4, css(INK, 0.8), () => { for (const e of [-w, w]) { g.moveTo(x + e, y0); g.lineTo(x + e, y1); } for (let i = 1; i < 7; i++) { g.moveTo(x - w, lerp(y0, y1, i / 7)); g.lineTo(x + w, lerp(y0, y1, i / 7)); } });
+  }
+  for (const it of seats) {
+    const q = KIT[it.id].r * it.s, f = FORM[it.id] ?? (q >= 2 ? 'rock' : ''); if (!f) continue; const x = X(it.x), y = X(it.z), R = clamp(q * u * 0.8, 6 * k, 15 * k), fill = css([240, 230, 206]), pen = css(INK, 0.9), roof = (cx: number, cy: number, w: number, t: number) => { g.beginPath(); g.moveTo(cx - w * 1.25, cy - t * 0.12); g.quadraticCurveTo(cx - w * 0.45, cy - t * 0.1, cx, cy - t); g.quadraticCurveTo(cx + w * 0.45, cy - t * 0.1, cx + w * 1.25, cy - t * 0.12); g.quadraticCurveTo(cx + w, cy + t * 0.12, cx + w * 0.8, cy + t * 0.1); g.lineTo(cx - w * 0.8, cy + t * 0.1); g.quadraticCurveTo(cx - w, cy + t * 0.12, cx - w * 1.25, cy - t * 0.12); g.fillStyle = css([112, 128, 128]); g.fill(); g.strokeStyle = pen; g.lineWidth = 1.2 * k; g.stroke(); }, body = (a: number, b: number, w: number, t: number) => { g.fillStyle = fill; g.fillRect(a - w, b - t, w * 2, t); g.strokeStyle = pen; g.lineWidth = 1.2 * k; g.strokeRect(a - w, b - t, w * 2, t); };
+    marks.push([it.z + 0.5, () => {
+      if (f === 'tower') { let b = y + R * 0.6, w = R * 0.62; for (let i = 0; i < 4; i++) { body(x, b, w * 0.72, R * 0.5); roof(x, b - R * 0.5, w, R * 0.34); b -= R * 0.72; w *= 0.82; } line(1.4, pen, () => { g.moveTo(x, b + R * 0.1); g.lineTo(x, b - R * 0.4); }); }
+      else if (f === 'roof' || f === 'hall') { const w = R * (f === 'hall' ? 0.95 : 0.7); body(x, y + R * 0.55, w * 0.75, R * 0.6); roof(x, y - R * 0.05, w, R * (f === 'hall' ? 0.6 : 0.85)); if (f === 'hall') roof(x, y - R * 0.55, w * 0.62, R * 0.5); }
+      else if (f === 'arch') { const w = R * 0.8; line(3, css([170, 92, 66], 0.9), () => { g.moveTo(x - w, y + R * 0.5); g.lineTo(x - w, y - R * 0.5); g.moveTo(x + w, y + R * 0.5); g.lineTo(x + w, y - R * 0.5); }); line(1.8, pen, () => { g.moveTo(x - w * 1.35, y - R * 0.5); g.quadraticCurveTo(x, y - R * 0.85, x + w * 1.35, y - R * 0.5); }); }
+      else if (f === 'boat') { g.beginPath(); g.moveTo(x - R * 1.1, y - R * 0.1); g.quadraticCurveTo(x, y + R * 0.75, x + R * 1.1, y - R * 0.2); g.quadraticCurveTo(x, y + R * 0.15, x - R * 1.1, y - R * 0.1); g.fillStyle = css([150, 118, 84]); g.fill(); line(1.3, pen, () => { g.moveTo(x - R * 1.1, y - R * 0.1); g.quadraticCurveTo(x, y + R * 0.75, x + R * 1.1, y - R * 0.2); g.moveTo(x, y + R * 0.1); g.lineTo(x, y - R * 1.1); }); }
+      else if (f === 'bone') line(1.9, css([112, 108, 98], 0.95), () => { for (let i = -2; i <= 2; i++) { g.moveTo(x + i * R * 0.4, y + R * 0.5); g.quadraticCurveTo(x + i * R * 0.4 - R * 0.35, y - R * 0.3, x + i * R * 0.4 + R * 0.1, y - R * (0.8 - Math.abs(i) * 0.12)); } });
+      else { const w = R * 0.95; g.beginPath(); g.moveTo(x - w, y + R * 0.4); g.quadraticCurveTo(x - w * 0.9, y - R * 0.5, x - w * 0.25, y - R * 0.75); g.quadraticCurveTo(x + w * 0.1, y - R * 1.05, x + w * 0.45, y - R * 0.45); g.quadraticCurveTo(x + w, y - R * 0.2, x + w, y + R * 0.4); g.closePath(); g.fillStyle = css(mix(rock, INK, 0.12)); g.fill(); line(1.3, pen, () => { g.moveTo(x - w, y + R * 0.4); g.quadraticCurveTo(x - w * 0.9, y - R * 0.5, x - w * 0.25, y - R * 0.75); g.quadraticCurveTo(x + w * 0.1, y - R * 1.05, x + w * 0.45, y - R * 0.45); g.quadraticCurveTo(x + w, y - R * 0.2, x + w, y + R * 0.4); }); if (f === 'fall') line(2.4, css([226, 236, 236]), () => { for (const i of [-0.16, 0.02, 0.2]) { g.moveTo(x + i * R, y - R * 0.55); g.lineTo(x + i * R, y + R * 0.45); } }); }
+    }]);
+  }
+  marks.sort((a, b) => a[0] - b[0]); for (const m of marks) m[1]();
+  // 纸上微渍，四缘收淡
+  const v = g.createRadialGradient(px / 2, px / 2, px * 0.36, px / 2, px / 2, px * 0.74); v.addColorStop(0, 'rgba(120,92,52,0)'); v.addColorStop(1, 'rgba(120,92,52,.24)'); g.fillStyle = v; g.fillRect(0, 0, px, px);
+  return { canvas, at: (x, z) => [(x + H) / (H * 2), (z + H) / (H * 2)] };
+}

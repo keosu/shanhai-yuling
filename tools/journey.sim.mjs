@@ -1,12 +1,14 @@
-/** 从头走到尾,看层数、所得、难度是否跟得上。node tools/journey.sim.mjs [局数] */
+/** 从头走到尾，看层数、所得、难度是否跟得上。node tools/journey.sim.mjs [局数] [dodge|stroll|idle] [auto|mash] [rush|all] */
 import * as P from '../src/core/progress.ts'; import { play } from './balance.mjs'; import { REALMS } from '../src/core/data.ts';
-const N = +(process.argv[2] ?? 4), way = process.argv[3] ?? 'dodge', pol = process.argv[4] ?? 'auto';
-for (let n = 1; n <= N; n++) { const s = P.fresh(); s.tally = n * 11; P.begin(s, 0); const log = []; let time = 0, lose = 0, guard = 0;
-  while (!s.done && guard++ < 90) { const k = P.stop(s); let p; while ((p = P.pending(s))) P.learn(s, p.list[n % 3].id);
-    // 配队:尽量凑齐五行
-    let bs = 0; const own = s.owned.length < 3 ? [] : s.owned; for (const sw of Object.keys(s.swords)) for (const a of own) for (const b of own) for (const c of own) for (const x of Object.keys(s.baos)) for (const y of Object.keys(s.baos)) { if (a === b || b === c || a === c) continue; const t = { ...s, sword: sw, team: [a, b, c], bag: x === y ? [x] : [x, y] }, v = P.elements(t).length + (x !== y ? 0.5 : 0) + s.swords[sw] * 0.01; if (v > bs) { bs = v; Object.assign(s, { sword: sw, team: [a, b, c], bag: t.bag }); } }
-    const r = play({ lv: s.lv, hpUp: s.hpUp, sword: s.sword, swordRank: s.swords[s.sword], baos: s.bag, baoRank: s.baos, team: s.team, mods: s.mods, arts: s.arts, waves: k.waves }, way, guard, pol); time += r.t; const lv = s.lv; P.settle(s, k, r.r ?? 'lose'); if (r.r === 'lose' || !r.r) lose++;
-    log.push(`${k.kind}${k.kind === 'pet' || k.kind === 'boss' ? ':' + k.head : ''} ${lv}/${k.lv} ${r.r === 'lose' ? '败' : Math.round(r.hp * 100) + '%'} ${Math.round(r.t)}s`); if (r.r === 'lose' || !r.r) continue;
-    if (k.prize === 'chest' || k.prize === 'sword') { const o = P.offer(s, k); if (o.length) P.take(s, o[0]); else s.phase = 'gate'; } else if (k.prize === 'spring') P.drink(s, k); else P.read(s, k);
-    const g = P.gates(s); if (!g.length) { console.log(`#${n} ${REALMS[k.realm].name}: ` + log.splice(0).join(' | ')); if (s.done) break; P.begin(s, k.realm + 1); } else P.enter(s, g[(n + guard) % g.length]); }
-  console.log(`#${n} 终:${s.lv}层 战${Math.round(time / 60)}分钟 败${lose} 灵兽${s.owned.length} 灵印${s.marks.length} 剑${Object.keys(s.swords).length} 宝${Object.keys(s.baos).length} 气血+${s.hpUp}`); }
+const N = +(process.argv[2] ?? 4), way = process.argv[3] ?? 'dodge', pol = process.argv[4] ?? 'auto', all = process.argv[5] === 'all';
+/** 配队：尽量凑齐五行 */
+function outfit(s) { let bs = 0, best = null; const own = s.owned.length < 3 ? [] : s.owned; for (const sw of Object.keys(s.swords)) for (const a of own) for (const b of own) for (const c of own) for (const x of Object.keys(s.baos)) for (const y of Object.keys(s.baos)) { if (a >= b || b >= c) continue; const t = { ...s, sword: sw, team: [a, b, c], bag: x === y ? [x] : [x, y] }, v = P.elements(t).length + (x !== y ? 0.5 : 0) + s.swords[sw] * 0.01; if (v > bs) { bs = v; best = { sword: sw, team: t.team, bag: t.bag }; } } if (best) Object.assign(s, best); }
+const prize = (s, k) => { if (k.prize === 'chest' || k.prize === 'sword') { const o = P.offer(s, k); if (o.length) P.take(s, o[0]); } else if (k.prize === 'spring') P.drink(s, k.kind === 'spring' ? 2 : 1); else P.read(s, k.lv, k.kind === 'stele' ? 0.8 : 0.4); };
+for (let n = 1; n <= N; n++) { const s = P.fresh(n * 11), log = []; let time = 0, lose = 0, fights = 0, guard = 0;
+  while (!s.done && guard++ < 60) { const l = P.here(s), ks = P.camps(s, l), todo = all ? ks : ks.length && ks[2]?.kind === 'boss' ? ks.slice(2) : ks.slice(0, 2);
+    if (all) P.finds(l, 6).forEach((f, j) => { P.glean(s, j, f); if (f === 'chest') prize(s, { prize: 'chest', seed: l.seed * 3 + 1 }); });
+    for (const { i } of todo) { for (let tries = 0; tries < 12; tries++) { const k = P.camp(s, l, i), m = P.mercy(s); let p; while ((p = P.pending(s))) P.learn(s, p.list[n % 3].id); outfit(s); fights++;
+      const r = play({ lv: s.lv, hpUp: m.hpUp, sword: s.sword, swordRank: s.swords[s.sword], baos: s.bag, baoRank: s.baos, team: s.team, mods: s.mods, arts: s.arts, waves: k.waves.map((w) => w.map((x) => ({ ...x, q: (x.q ?? 1) * m.q }))) }, way, guard * 7 + tries + n, pol); time += r.t; const lv = s.lv; P.settle(s, k, r.r ?? 'lose'); const lost = r.r === 'lose' || !r.r; if (lost) lose++;
+      log.push(`${k.kind[0]}${k.kind === 'boss' ? 'OSS' : ''} ${lv}/${k.lv} ${lost ? '败' : Math.round(r.hp * 100) + '%'} ${Math.round(r.t)}s`); if (!lost) { prize(s, k); P.taken(s, k); break; } } }
+    const done = P.region(l.look); if (done.step === 3) { console.log(`#${n} ${REALMS[done.realm].name}: ` + log.splice(0).join(' | ')); } const g = P.gates(s)[0]; if (!P.opened(s)) { console.log('山门不开', l); break; } if (g) P.enter(s, g.look); }
+  console.log(`#${n} 终:${s.lv}层 战${fights}场 ${Math.round(time / 60)}分钟 败${lose} 灵兽${s.owned.length} 灵印${s.marks.length} 剑${Object.values(s.swords).join('')} 宝${Object.values(s.baos).join('')} 气血+${s.hpUp} 残简${s.slips.length}`); }

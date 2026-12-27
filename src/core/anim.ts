@@ -9,11 +9,12 @@ export const ease = {
 };
 export const tw = (d: number, f: (k: number) => void, e = ease.io) => new Promise<void>((done) => { f(e(0)); jobs.push({ t: 0, d, f, e, done }); });
 export const wait = (d: number) => new Promise<void>((done) => { jobs.push({ t: 0, d, f: null, e: ease.lin, done }); });
-export const clock = { scale: 1, hold: 0 };
+/** pace 为战斗快慢，由起居中的节奏而定 */
+export const clock = { scale: 1, hold: 0, pace: 1 };
 /** 顿帧:s 秒内时间几乎停住 */
 export const hitstop = (s: number) => { clock.hold = Math.max(clock.hold, s); };
 export function stepAnim(raw: number) {
-  let dt = raw * clock.scale;
+  let dt = raw * clock.scale * clock.pace;
   if (clock.hold > 0) { clock.hold -= raw; dt *= 0.04; }
   for (const j of jobs.slice()) { j.t += dt; const k = Math.min(1, j.t / j.d); j.f?.(j.e(k)); if (k >= 1) { jobs.splice(jobs.indexOf(j), 1); j.done(); } }
   return dt;

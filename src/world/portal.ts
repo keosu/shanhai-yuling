@@ -57,8 +57,10 @@ class Portal implements GateView {
     this.touch = new THREE.Mesh(new THREE.BoxGeometry(4.2, 5, 1.8).translate(0, 2.4, 0), new THREE.MeshBasicMaterial({ visible: false })); this.root.add(this.veil, this.pool, this.plaque, this.touch); this.veil.renderOrder = 4; this.pool.renderOrder = 3; scene.add(this.root); this.draw('', '');
   }
   place(g: Gate, y: number, style: Style) {
-    this.x = g.x; this.z = g.z; this.yaw = g.yaw; this.root.position.set(g.x, y, g.z); this.root.rotation.y = g.yaw; const h = HOLE[style]; this.u.uShape.value = h.shape; this.veil.scale.set(h.w, h.h, 1); this.veil.position.set(0, h.y, 0); this.pool.scale.set(5.2, 1, 4.6); this.pool.position.set(0, 0.07, 1.3); this.plaque.position.set(0, h.py, h.pz); this.plaque.rotation.x = 0.14; this.on = false; this.k = 0; this.u.uK.value = 0; this.draw('', '');
+    this.x = g.x; this.z = g.z; this.yaw = g.yaw; this.root.visible = true; this.root.position.set(g.x, y, g.z); this.root.rotation.y = g.yaw; const h = HOLE[style]; this.u.uShape.value = h.shape; this.veil.scale.set(h.w, h.h, 1); this.veil.position.set(0, h.y, 0); this.pool.scale.set(5.2, 1, 4.6); this.pool.position.set(0, 0.07, 1.3); this.plaque.position.set(0, h.py, h.pz); this.plaque.rotation.x = 0.14; this.on = false; this.k = 0; this.u.uK.value = 0; this.draw('', '');
   }
+  /** 此处用不着这一扇 */
+  hide() { this.on = false; this.k = 0; this.u.uK.value = 0; this.root.visible = false; this.root.position.y = -99; }
   private draw(sign: string, label: string, col = '#e8cf94') {
     const c = this.cv.getContext('2d')!; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#b8924e'; c.fillRect(0, 0, 256, 352); c.fillStyle = '#6e5226'; c.fillRect(8, 8, 240, 336); c.fillStyle = BLANK; c.fillRect(14, 14, 228, 324); c.strokeStyle = '#9c7c44'; c.lineWidth = 2; c.strokeRect(22, 22, 212, 308);
     for (const [x, y, sx, sy] of [[22, 22, 1, 1], [234, 22, -1, 1], [22, 330, 1, -1], [234, 330, -1, -1]]) { c.beginPath(); c.moveTo(x, y + sy * 26); c.lineTo(x + sx * 12, y + sy * 26); c.lineTo(x + sx * 12, y + sy * 12); c.lineTo(x + sx * 26, y + sy * 12); c.lineTo(x + sx * 26, y); c.stroke(); }

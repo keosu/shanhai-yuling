@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G, GLSL_NOISE } from '../render/shared';
 import { canvasTex, tint } from '../render/geo';
-import { rng } from '../core/noise';
+import { clamp, rng } from '../core/noise';
 import type { Bag } from './kit';
 import type { Look, Weather } from './looks';
 import { SHAFT, keep } from './mats';
@@ -102,20 +102,20 @@ export class Air {
     this.sea = new THREE.Mesh(new THREE.RingGeometry(0.5, 240, 72, 44).rotateX(-Math.PI / 2), SEA); this.sea.position.y = -7.5; this.sea.frustumCulled = false; this.sea.renderOrder = 1; scene.add(this.sea);
     this.solid = new Layer(scene, true, 77); this.soft = [new Layer(scene, false, 78), new Layer(scene, false, 79)]; this.snow = new Layer(scene, false, 80); (this.snow.mesh.material as THREE.ShaderMaterial).blending = THREE.NormalBlending;
     const tex = canvasTex(256, 128, (c) => { const r = rng(3); for (let i = 0; i < 26; i++) { const x = 50 + r() * 156, y = 64 + (r() - 0.5) * 34, R = 18 + r() * 30 * (1 - Math.abs(x - 128) / 150), g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, 'rgba(255,255,255,.26)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 256, 128); } });
-    const r = rng(12); for (let i = 0; i < 44; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false })), a = -Math.PI / 2 + (r() - 0.5) * 3.7, d = 48 + r() * 52, w = 30 + r() * 34; s.position.set(Math.cos(a) * d, 0, Math.sin(a) * d - 4); s.scale.set(w, w * 0.3, 1); s.userData = { x: s.position.x, h: r(), v: 0.25 + r() * 0.5, ph: r() * 9, o: 0.5 + r() * 0.35 }; scene.add(s); this.mists.push(s); }
+    const r = rng(12); for (let i = 0; i < 44; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false })), a = i * 2.39996 + r() * 0.6, d = r(), w = 34 + r() * 36; s.scale.set(w, w * 0.3, 1); s.userData = { x: 0, a, d, h: r(), v: 0.25 + r() * 0.5, ph: r() * 9, o: 0.5 + r() * 0.35 }; scene.add(s); this.mists.push(s); }
   }
   set(L: Look, s: Site) {
     const p = L.pal, k = p.sky; S.uHor.value.set(k.hor); S.uMid.value.set(k.mid); S.uTop.value.set(k.top); S.uGl.value.set(k.glow[0]); S.uGlK.value = k.glow[1]; S.uDisc.value.set(k.disc?.[0] ?? 0); S.uDiscK.value = k.disc?.[1] ?? 0; S.uClA.value.set(k.cloud[0]); S.uClB.value.set(k.cloud[1]); S.uClK.value = k.cloud[2]; S.uCir.value.set(k.cirrus[0]); S.uCirK.value = k.cirrus[1];
     S.uStar.value = k.star ?? 0; S.uMoon.value = k.moon ?? 0; S.uAur.value = k.aur ?? 0; S.uGal.value = k.gal ?? 0; S.uShaft.value = k.shaft ?? 0; S.uMet.value = k.met ?? 0;
-    const deep = s.bone === 'ridge' || s.bone === 'float' || s.drop; this.sea.visible = deep && !!p.sea; if (p.sea) { Q.uA.value.set(p.sea[0]); Q.uB.value.set(p.sea[1]); }
+    const deep = s.relief.fall; this.sea.visible = deep && !!p.sea; if (p.sea) { Q.uA.value.set(p.sea[0]); Q.uB.value.set(p.sea[1]); }
     const dim = (this.dim = 1 - p.night * 0.55), hard = L.weather.find((w) => !isSoft(w)) ?? null, glow = L.weather.filter((w) => w.glow), snow = L.weather.find((w) => w.shape === 'flake') ?? null; this.solid.set(hard, dim); this.soft[0].set(glow[0] ?? null, 1); this.soft[1].set(glow[1] ?? null, 1); this.snow.set(snow, dim);
     // 山岚的颜色：雾色提亮；高低随场景
-    this.mc.set(p.fog[0]).lerp(new THREE.Color(k.cloud[2] ? k.cloud[1] : p.fog[0]), 0.55).multiplyScalar(p.night > 0.5 ? 0.8 : 1.12); this.mk = 1 - p.night * 0.4; const n = L.mistN ?? 24; this.mists.forEach((m, i) => { m.visible = i < n; m.position.y = deep ? -5 + m.userData.h * 14 : 6 + m.userData.h * 15; });
+    this.mc.set(p.fog[0]).lerp(new THREE.Color(k.cloud[2] ? k.cloud[1] : p.fog[0]), 0.55).multiplyScalar(p.night > 0.5 ? 0.8 : 1.12); this.mk = 1 - p.night * 0.4; const n = L.mistN ?? 24; this.mists.forEach((m, i) => { const u = m.userData, R = s.half + (deep ? 2 : 10) + u.d * 40; m.visible = i < n; u.x = Math.cos(u.a) * R; m.position.set(u.x, deep ? -5 + u.h * 14 : 11 + u.h * 16, Math.sin(u.a) * R); });
   }
-  tick(t: number) {
-    const d = G.uDusk.value; this.solid.u.uDim.value = this.dim * (1 - 0.6 * d); this.snow.u.uDim.value = this.dim * (1 - 0.6 * d); for (const s of this.mists) if (s.visible) { s.position.x = s.userData.x + Math.sin(t * 0.04 * s.userData.v + s.userData.ph) * 9; s.material.color.copy(this.mc).lerp(DUSK, d * 0.93); s.material.opacity = s.userData.o * this.mk * (1 - G.uMist.value); } }
+  tick(t: number, cam: THREE.Vector3) {
+    this.sea.position.x = cam.x; this.sea.position.z = cam.z; const d = G.uDusk.value; this.solid.u.uDim.value = this.dim * (1 - 0.6 * d); this.snow.u.uDim.value = this.dim * (1 - 0.6 * d); for (const s of this.mists) if (s.visible) { s.position.x = s.userData.x + Math.sin(t * 0.04 * s.userData.v + s.userData.ph) * 9; s.material.color.copy(this.mc).lerp(DUSK, d * 0.93); s.material.opacity = s.userData.o * this.mk * (1 - G.uMist.value) * clamp((Math.hypot(s.position.x - cam.x, s.position.z - cam.z) - 34) / 26); } }
 }
 /** 林隙斜光 */
 export function shafts(b: Bag, s: Site) {
-  const r = rng(s.seed + 5), d = G.uSun.value, F = s.field; b.at(0, 0, 0); for (let i = 0; i < 9; i++) { const a = r() * 6.283, R = F.r * (0.3 + r() * 1.1), x = F.x + Math.cos(a) * R, z = F.z - 4 + Math.sin(a) * R, w = 0.7 + r() * 1.5, H = 17, g = new THREE.PlaneGeometry(w, H, 1, 6), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k) + H / 2; p.setXYZ(k, x + p.getX(k) + (d.x / d.y) * y, y + 1, z + (d.z / d.y) * y); } b.add(SHAFT, tint(g, 0xfff4d0)); }
+  const r = rng(s.seed + 5), d = G.uSun.value; for (const F of s.camps) for (let i = 0; i < 6; i++) { b.at(F.x, 0, F.z); const a = r() * 6.283, R = F.r * (0.3 + r() * 1.1), x = Math.cos(a) * R, z = -4 + Math.sin(a) * R, w = 0.7 + r() * 1.5, H = 17, g = new THREE.PlaneGeometry(w, H, 1, 6), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k) + H / 2; p.setXYZ(k, x + p.getX(k) + (d.x / d.y) * y, y + 1, z + (d.z / d.y) * y); } b.add(SHAFT, tint(g, 0xfff4d0)); }
 }

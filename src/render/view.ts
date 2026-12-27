@@ -6,7 +6,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { G } from './shared';
 import { clamp, lerp } from '../core/noise';
-import { terrainH } from '../world/layout';
+import { eyeH, terrainH } from '../world/layout';
 import type { Pal } from '../world/looks';
 
 /** 压暗时天地趋近的深蓝黑 */
@@ -25,7 +25,7 @@ export class View {
   yaw = 0; pitch = 0.3; dist = 18; look = new THREE.Vector3(); private shakeA = 0; private lead = new THREE.Vector3();
   /** 战斗导演镜头；非空时接管 */
   shot: { p: THREE.Vector3; l: THREE.Vector3; fov: number; k: number } | null = null;
-  private cp = new THREE.Vector3(); private cl = new THREE.Vector3(); private fov = 44; private blend = 0;
+  private cp = new THREE.Vector3(); private cl = new THREE.Vector3(); private fov = 44; private blend = 0; private rise = 0;
   debugCam: { p: [number, number, number]; l: [number, number, number] } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -94,10 +94,10 @@ export class View {
     const cam = this.camera, up = 1.2 + this.dist * 0.05;
     this.look.lerp(new THREE.Vector3(focus.x + this.lead.x * 0.3, focus.y + up, focus.z + this.lead.z * 0.3), 1 - Math.exp(-raw * 5));
     const c = Math.cos(this.pitch), ep = new THREE.Vector3(this.look.x + Math.sin(this.yaw) * c * this.dist, this.look.y + Math.sin(this.pitch) * this.dist, this.look.z + Math.cos(this.yaw) * c * this.dist);
-    ep.y = Math.max(ep.y, terrainH(ep.x, ep.z) + 0.8);
+    { const want = eyeH(this.look, ep) - ep.y; this.rise += (want - this.rise) * (1 - Math.exp(-raw * (want > this.rise ? 9 : 3))); ep.y = Math.max(ep.y + this.rise, terrainH(ep.x, ep.z) + 0.6); } // 山丘挡在中间时，镜头升高越过去
     if (this.shot) { const s = this.shot, k = 1 - Math.exp(-raw * s.k); if (this.blend === 0) { this.cp.copy(cam.position); this.cl.copy(this.look); this.fov = cam.fov; this.blend = 1; } this.cp.lerp(s.p, k); this.cl.lerp(s.l, k); this.fov = lerp(this.fov, s.fov, k); F.copy(this.cl).y -= 1; }
     else { if (this.blend > 0) { const k = 1 - Math.exp(-raw * 3); this.cp.lerp(ep, k); this.cl.lerp(this.look, k); this.fov = lerp(this.fov, 44, k); this.blend = this.cp.distanceTo(ep) < 0.08 ? 0 : 1; } F.copy(focus); }
-    if (this.blend > 0) { cam.position.copy(this.cp); cam.position.x += Math.sin(t * 0.5) * 0.06; cam.position.y += Math.sin(t * 0.37) * 0.05; cam.lookAt(this.cl); } else { cam.position.copy(ep); cam.lookAt(this.look); this.fov = 44; }
+    if (this.blend > 0) { cam.position.copy(this.cp); cam.position.x += Math.sin(t * 0.5) * 0.06; cam.position.y = Math.max(cam.position.y + Math.sin(t * 0.37) * 0.05, terrainH(cam.position.x, cam.position.z) + 0.5); cam.lookAt(this.cl); } else { cam.position.copy(ep); cam.lookAt(this.look); this.fov = 44; }
     if (this.mist > 0) { const h = Math.max(11.5, cam.position.distanceTo(focus) + 1.5); if (Math.abs(h - this.haze) > 0.05) { this.haze = h; this.light(); } }
     if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
     if (this.shakeA > 0.002) { const a = this.shakeA; cam.position.add(new THREE.Vector3((Math.random() - 0.5) * a, (Math.random() - 0.5) * a, (Math.random() - 0.5) * a)); cam.rotateZ((Math.random() - 0.5) * a * 0.05); this.shakeA *= Math.exp(-raw * 7); }

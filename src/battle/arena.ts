@@ -32,7 +32,7 @@ export interface Cx { A: Arena; e: Effects; view: View; hero: Hero; sk: Skill; e
 
 export class Arena {
   active = false; duel!: Duel; pets: Vis[] = []; foes: Vis[] = []; T = 0; C = V(0, 0, 0); R = 9; pos = V(0, 0, 0); vel = V(0, 0, 0); ending = false;
-  private pool = new Map<string, Beast[]>(); private marks = new Map<number, ReturnType<Effects['mark']>>(); private shotsV = new Map<number, { o: ReturnType<Effects['orb']>; end: () => void; y: number }>(); private off: (() => void)[] = [];
+  readonly pool = new Map<string, Beast[]>(); private marks = new Map<number, ReturnType<Effects['mark']>>(); private shotsV = new Map<number, { o: ReturnType<Effects['orb']>; end: () => void; y: number }>(); private off: (() => void)[] = [];
   private last = new Map<number, THREE.Vector3>(); private faceT = 0; private acc = 0; private shell: ReturnType<Effects['orb']> | null = null; private dizzy = 0; private charms: THREE.Mesh[] = []; private yawHold = 0; private side = 1; private keep = { dist: 18, pitch: 0.3, yaw: 0 };
   /** 正在施展剑诀时，飞剑归招式调度 */ blade = { busy: 0, p: V(0, 0, 0), d: V(0, -1, 0), idle: 9, trail: null as null | (() => void) };
   private aimRing: ReturnType<Effects['circle']> | null = null;

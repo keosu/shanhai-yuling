@@ -12,8 +12,7 @@ const kit = <T extends THREE.Material>(m: T, key: string) => patch(m, { key: `ki
 
 /** 木石漆器：顶点色 */
 export const VC = kit(new THREE.MeshLambertMaterial({ vertexColors: true }), 'vc');
-export const ROCK = rockMaterial(-0.12), ROCKF = rockMaterial(-0.05, true), PEAK = rockMaterial(0.02);
-/** 近旁大石也要能让开镜头 */
+export const ROCK = rockMaterial(-0.12, true), ROCKF = rockMaterial(-0.05, true), PEAK = rockMaterial(0.02);
 
 /** 筒瓦贴图：竖向瓦垄 + 横向叠瓦，灰度，由顶点色着色 */
 const tileTex = canvasTex(64, 128, (c) => {

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { G, fadeable } from '../render/shared';
+import { fadeable } from '../render/shared';
 import { V, box, canvasTex, merge, tint, tube } from '../render/geo';
+import type { Bag } from './kit';
 import { VC, keep } from './mats';
-import { ALTAR, BRIDGE, DECK, PAVILION, blockers, bridgeY, terrainH } from './layout';
+import { ALTAR, BRIDGE, DECK, PAVILION, block, bridgeY, terrainH } from './layout';
 
 const RED = 0x9c4a3c, RED_D = 0x74352b, WOOD = 0x6b4e3a, STONE = 0xb4b1a4, STONE_D = 0x8b8a80, GOLD = 0xc9a660;
 const KAI = '"Yuling Brush","LXGW WenKai","STKaiti","KaiTi",serif';
@@ -64,26 +65,8 @@ function roof(corners: THREE.Vector3[], tops: THREE.Vector3[], lift: number, sag
 }
 
 // ---------- 宫灯 ----------
-const lampTex = canvasTex(128, 64, (c) => {
-  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 64);
-  for (let i = 0; i < 12; i++) { c.fillStyle = 'rgba(120,10,0,.5)'; c.fillRect(i * 10.67, 0, 1.6, 64); }
-});
-const lampMat = keep(fadeable(new THREE.MeshBasicMaterial({ map: lampTex })));
-const lampGeo = new THREE.LatheGeometry([[0.1, -0.2], [0.2, -0.15], [0.25, 0], [0.2, 0.15], [0.1, 0.2]].map(([x, y]) => new THREE.Vector2(x, y)), 16);
-const lampTrim = merge([
-  tint(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 12).translate(0, 0.22, 0), GOLD), tint(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 12).translate(0, -0.22, 0), GOLD),
-  tint(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 4).translate(0, 0.38, 0), 0x3a2016), tint(new THREE.CylinderGeometry(0.035, 0.05, 0.26, 7).translate(0, -0.38, 0), 0xd8402a),
-]);
-const lampTrimMat = vc();
-const swing: THREE.Object3D[] = [];
-function lantern(x: number, y: number, z: number, s = 1) {
-  const g = new THREE.Group();
-  g.add(new THREE.Mesh(lampGeo, lampMat), new THREE.Mesh(lampTrim, lampTrimMat));
-  g.children.forEach((c) => { c.position.y = -0.52; });
-  g.position.set(x, y, z); g.scale.setScalar(s);
-  swing.push(g);
-  return g;
-}
+/** 占个位置，建成后统一挂上灯笼 */
+function lantern(x: number, y: number, z: number, s = 1) { const g = new THREE.Object3D(); g.position.set(x, y, z); g.scale.setScalar(s); g.userData.lamp = true; return g; }
 
 const mesh = (parts: THREE.BufferGeometry[], mat: THREE.Material = vc()) => { const m = new THREE.Mesh(merge(parts), mat); m.castShadow = m.receiveShadow = true; return m; };
 
@@ -115,9 +98,6 @@ function pavilion() {
       for (let k = 1; k < 10; k++) { const p = a.clone().lerp(b, k / 10); parts.push(tint(box(0.04, 0.95, 0.04).rotateY(ry).translate(p.x * 1.05, y0 + 0.5, p.z * 1.05), RED)); }
     }
   }
-  // 石桌与石凳
-  parts.push(tint(new THREE.CylinderGeometry(0.62, 0.55, 0.12, 20).translate(0, y0 + 0.72, 0), 0xc9c5b6), tint(new THREE.CylinderGeometry(0.2, 0.28, 0.66, 12).translate(0, y0 + 0.33, 0), STONE_D));
-  for (let i = 0; i < 4; i++) parts.push(tint(new THREE.CylinderGeometry(0.22, 0.2, 0.42, 12).translate(Math.cos(i * 1.57) * 1.15, y0 + 0.21, Math.sin(i * 1.57) * 1.15), STONE));
   g.add(mesh(parts), mesh(beams, beamMat));
   const eave = Array.from({ length: N }, (_, i) => dir(i, 4.35, y0 + 3.05));
   g.add(roof(eave, Array.from({ length: N }, () => V(0, y0 + 5.75, 0)), 0.85, 1.6));
@@ -126,8 +106,7 @@ function pavilion() {
   g.add(f);
   for (let i = 0; i < N; i++) { const p = dir(i, 4.05, y0 + 3.36); g.add(lantern(p.x, p.y, p.z, 0.95)); }
   g.position.set(PAVILION.x, 0, PAVILION.z);
-  for (let i = 0; i < N; i++) { const p = dir(i, 3, 0); blockers.push({ x: PAVILION.x + p.x, z: PAVILION.z + p.z, r: 0.2 }); }
-  blockers.push({ x: PAVILION.x, z: PAVILION.z, r: 0.6 });
+  for (let i = 0; i < N; i++) { const p = dir(i, 3, 0); block(PAVILION.x + p.x, PAVILION.z + p.z, 0.2); }
   return g;
 }
 
@@ -159,7 +138,7 @@ function bridge() {
       const t = -half + (i / 8) * 2 * half, y = bridgeY(z + t);
       p.push(tint(box(0.2, 0.95, 0.2, X, y + 0.46, t), 0xcfcbba), tint(new THREE.SphereGeometry(0.13, 10, 8).scale(1, 1.25, 1).translate(X, y + 1.06, t), 0xddd8c6));
       if (i < 8) { const t2 = -half + ((i + 1) / 8) * 2 * half, y2 = bridgeY(z + t2), L = Math.hypot(t2 - t, y2 - y), a = Math.atan2(y2 - y, t2 - t); for (const [h, th] of [[0.72, 0.12], [0.36, 0.34]]) p.push(tint(new THREE.BoxGeometry(0.1, th, L).rotateX(-a).translate(X, (y + y2) / 2 + h, (t + t2) / 2), h > 0.5 ? 0xd6d1bf : 0xaeb0a2)); }
-      blockers.push({ x: x + X, z: z + t, r: 0.12 }); blockers.push({ x: x + X, z: z + t + 0.75, r: 0.12 });
+      block(x + X, z + t, 0.12); block(x + X, z + t + 0.75, 0.12);
     }
   }
   const m = mesh(p); m.position.set(x, 0, z);
@@ -171,7 +150,7 @@ function paifang() {
   for (const [x, h] of [[-2.3, 5.0], [2.3, 5.0], [-4.3, 3.7], [4.3, 3.7]]) {
     p.push(tint(new THREE.CylinderGeometry(0.21, 0.24, h, 16).translate(x, h / 2, 0), RED), tint(box(0.72, 0.62, 0.95, x, 0.2, 0), STONE_D, STONE));
     for (const s of [-1, 1]) p.push(tint(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 18).rotateZ(Math.PI / 2).translate(x, 0.75, s * 0.4), 0xc7c3b3));
-    blockers.push({ x: 5 + x, z: -5, r: 0.45 });
+    block(5 + x, -5, 0.45);
   }
   b.push(box(5.2, 0.42, 0.3, 0, 4.6, 0), box(4.7, 0.3, 0.24, 0, 3.75, 0));
   for (const s of [-1, 1]) b.push(box(2.3, 0.34, 0.26, s * 3.3, 3.35, 0));
@@ -227,7 +206,7 @@ function altar() {
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * 6.2832, x = Math.cos(a) * 6.9, z = Math.sin(a) * 6.9;
     st.push(tint(box(0.5, 1.7, 0.34, x, y + 0.9, z, -a), 0x7f8078, 0xc1bfae), tint(box(0.66, 0.16, 0.5, x, y + 1.78, z, -a), 0xa3a294));
-    blockers.push({ x: ALTAR.x + x, z: ALTAR.z + z, r: 0.35 });
+    block(ALTAR.x + x, ALTAR.z + z, 0.35);
   }
   g.add(mesh(st));
   g.position.set(ALTAR.x, 0, ALTAR.z);
@@ -236,22 +215,24 @@ function altar() {
 
 function lampPosts() {
   const g = new THREE.Group(), p: THREE.BufferGeometry[] = [];
-  for (const [x, z, s] of [[0.6, 23.5, 1], [6.2, 17.6, -1], [1.7, 1.2, 1], [9.1, -8.6, -1], [4.3, -19.4, 1]] as const) {
+  for (const [x, z, s] of [[0.6, 23.5, 1], [6.2, 17.6, -1], [1.7, 1.2, 1], [9.5, -10.2, -1], [4.3, -19.4, 1]] as const) {
     const y = terrainH(x, z);
     p.push(tint(new THREE.CylinderGeometry(0.06, 0.085, 2.9, 8).translate(x, y + 1.4, z), WOOD), tint(box(0.36, 0.26, 0.36, x, y + 0.08, z), STONE_D), tint(tube([V(x - s * 0.15, y + 2.62, z), V(x + s * 0.3, y + 2.86, z), V(x + s * 0.72, y + 2.72, z)], [0.045, 0.035], { seg: 8, rad: 6 }), WOOD), tint(new THREE.SphereGeometry(0.1, 8, 6).translate(x, y + 2.9, z), GOLD));
     g.add(lantern(x + s * 0.62, y + 2.76, z, 1.1));
-    blockers.push({ x, z, r: 0.15 });
+    block(x, z, 0.15);
   }
   g.add(mesh(p));
   return g;
 }
 
-export const HOME_LIGHTS = [[PAVILION.x, 3.6, PAVILION.z, 15], [5, 4.2, -4, 12], [1.2, 3.2, 23.3, 9], [5.6, 3.2, 17.4, 9], [2.3, 3.2, 1.2, 9], [8.6, 4.6, -8.8, 9], [4.9, 6.6, -19.4, 11]].map(([x, y, z, d]) => ({ p: V(x, y, z), c: 0xffb36a, d }));
-/** 建成并返回每帧更新(宫灯摇曳，主角走过会带得一晃) */
-export function buildBuildings(root: THREE.Object3D) {
-  swing.length = 0; root.add(pavilion(), deck(), bridge(), paifang(), stairs(), altar(), lampPosts()); lampGeo.userData.keep = lampTrim.userData.keep = true; const tmp = V(0, 0, 0);
-  return (t: number, night: number, speed: number) => {
-    lampMat.color.setRGB(0.66 + night * 1.1, 0.16 + night * 0.68, 0.1 + night * 0.24);
-    swing.forEach((s, i) => { s.rotation.z = Math.sin(t * 1.3 + i * 1.7) * 0.06; s.rotation.x = Math.cos(t * 1.1 + i) * 0.04; const q = s.userData as { v?: number; a?: number }; s.getWorldPosition(tmp); const d = Math.hypot(tmp.x - G.uPlayer.value.x, tmp.z - G.uPlayer.value.z); q.v = (q.v ?? 0) * 0.965 - (q.a ?? 0) * 0.05 + (d < 1.6 ? speed * 0.0022 * (1.6 - d) : 0); q.a = (q.a ?? 0) + q.v; s.rotation.x += q.a; });
-  };
+export const HOME_LIGHTS = [[PAVILION.x, 3.6, PAVILION.z, 15], [5, 4.2, -4, 12], [1.2, 3.2, 23.3, 9], [5.6, 3.2, 17.4, 9], [2.3, 3.2, 1.2, 9], [8.9, 4.6, -10.2, 9], [4.9, 6.6, -19.4, 11]].map(([x, y, z, d]) => ({ p: V(x, y, z), c: 0xffb36a, d }));
+/** 建成后按材质并成少数几个网格，灯笼交给元件袋一并挂起 */
+export function* buildBuildings(root: THREE.Object3D, bag: Bag): Generator<void> {
+  const all = new THREE.Group(), cells = new Map<string, { g: THREE.BufferGeometry[]; m: THREE.Material; cast: boolean }>(); for (const f of [pavilion, deck, bridge, paifang, stairs, altar, lampPosts]) { all.add(f()); yield; } all.updateMatrixWorld(true);
+  all.traverse((o) => {
+    if (o.userData.lamp) { bag.hang(o.matrixWorld.clone()); return; } const m = o as THREE.Mesh; if (!m.isMesh) return;
+    const put = (g: THREE.BufferGeometry, mat: THREE.Material) => { const k = `${mat.uuid}:${m.matrixWorld.elements[14] < -14 ? 1 : 0}`; let c = cells.get(k); if (!c) cells.set(k, (c = { g: [], m: mat, cast: mat !== underMat })); c.g.push(g.applyMatrix4(m.matrixWorld)); };
+    if (!Array.isArray(m.material)) put(m.geometry.clone(), m.material); else { const face = m.material[4], rest = m.material[0], g = m.geometry.clone(), ix = g.index!, part = (from: number, to: number) => { const q = g.clone(); q.clearGroups(); q.setIndex(Array.from(ix.array).slice(from, to)); return q; }; put(part(0, 24), rest); put(part(24, 36), face); }
+  });
+  for (const c of cells.values()) { const m = new THREE.Mesh(merge(c.g), c.m); m.geometry.computeBoundingSphere(); m.castShadow = c.cast; m.receiveShadow = true; root.add(m); yield; }
 }

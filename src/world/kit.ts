@@ -28,26 +28,29 @@ const FIRE = keep(patch(new THREE.MeshBasicMaterial({ transparent: true, depthWr
 const flame = (x: number, y: number, z: number, w: number, h: number, c = 0xff7a30) => [0, 1, 2].map((i) => tint(new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0).rotateY(i * 1.047).translate(x, y, z), c));
 const lampTex = canvasTex(128, 64, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 64); for (let i = 0; i < 12; i++) { c.fillStyle = 'rgba(120,10,0,.5)'; c.fillRect(i * 10.67, 0, 1.6, 64); } });
 const HANG = 'float ha=.06*sin(uTime*1.3+wM[3].x*3.)+.16*smoothstep(1.7,.4,length(wM[3].xz-uPlayer.xz))*sin(uTime*6.); transformed.xy+=vec2(-transformed.y*ha,0.); transformed.z+=transformed.y*.04*cos(uTime*1.1+wM[3].z);';
-const LAMP = keep(patch(new THREE.MeshBasicMaterial({ map: lampTex, toneMapped: false }), { key: 'lamp', vBegin: HANG, fPars: GLSL_FADE, fColor: 'occFade(vWP);' })), LAMPT = keep(patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'lampt', vBegin: HANG, fPars: GLSL_FADE, fColor: 'occFade(vWP);' }));
+const LAMP = keep(patch(new THREE.MeshBasicMaterial({ map: lampTex, toneMapped: false }), { key: 'lamp', vBegin: HANG, fPars: GLSL_FADE + 'uniform float uDusk;', fColor: 'occFade(vWP); diffuseColor.rgb*=1.+uDusk*1.3;' })), LAMPT = keep(patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'lampt', vBegin: HANG, fPars: GLSL_FADE, fColor: 'occFade(vWP);' }));
 const lampGeo = new THREE.LatheGeometry([[0.1, -0.2], [0.2, -0.15], [0.25, 0], [0.2, 0.15], [0.1, 0.2]].map(([x, y]) => new THREE.Vector2(x, y)), 16).translate(0, -0.52, 0);
 const lampTrim = merge([
   tint(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 12).translate(0, 0.22, 0), 0xc9a660), tint(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 12).translate(0, -0.22, 0), 0xc9a660), tint(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 4).translate(0, 0.38, 0), 0x3a2016), tint(new THREE.CylinderGeometry(0.035, 0.05, 0.26, 7).translate(0, -0.38, 0), 0xb8402c),
 ]).translate(0, -0.52, 0); lampGeo.userData.keep = lampTrim.userData.keep = true;
 
 export class Bag {
-  private slots = new Map<THREE.Material, THREE.BufferGeometry[]>(); private m = new THREE.Matrix4(); private lan: { m: THREE.Matrix4; c: THREE.Color }[] = []; private s = 1;
+  private slots = new Map<THREE.Material, Map<number, THREE.BufferGeometry[]>>(); private cell = 0; private m = new THREE.Matrix4(); private lan: { m: THREE.Matrix4; c: THREE.Color }[] = []; private s = 1;
   /** 可点亮周围的灯位 */ lights: { p: THREE.Vector3; c: number; d: number }[] = [];
   /** 自转部件 */ spins: { o: THREE.Object3D; ax: THREE.Vector3; w: number }[] = [];
   constructor(public T: Theme, public r: () => number, public glow = 1) {}
-  at(x: number, y: number, z: number, rot = 0, s = 1) { this.s = s; this.m.compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), rot), V(s, s, s)); return this; }
-  add(mat: THREE.Material, ...g: THREE.BufferGeometry[]) { let a = this.slots.get(mat); if (!a) this.slots.set(mat, (a = [])); for (const q of g) a.push(q.applyMatrix4(this.m)); return this; }
+  /** 之后的几何都落在这一处；按四十八米一格分别成块，视野外的整块不画 */
+  at(x: number, y: number, z: number, rot = 0, s = 1) { this.s = s; this.cell = Math.floor((x + 192) / 48) * 8 + Math.floor((z + 192) / 48); this.m.compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), rot), V(s, s, s)); return this; }
+  add(mat: THREE.Material, ...g: THREE.BufferGeometry[]) { let m = this.slots.get(mat); if (!m) this.slots.set(mat, (m = new Map())); let a = m.get(this.cell); if (!a) m.set(this.cell, (a = [])); for (const q of g) a.push(q.applyMatrix4(this.m)); return this; }
   vc(...g: THREE.BufferGeometry[]) { return this.add(VC, ...g); }
   lantern(x: number, y: number, z: number, s = 1, c: [number, number, number] = this.T.lamp) { const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion(), V(s, s, s)).premultiply(this.m); this.lan.push({ m, c: new THREE.Color(...c).multiplyScalar(0.42 + 0.62 * this.glow) }); this.light(x, y - 0.5, z, 0xffb36a, 10); }
+  /** 只挂灯笼，不算灯位 */
+  hang(m: THREE.Matrix4) { this.lan.push({ m, c: new THREE.Color(...this.T.lamp).multiplyScalar(0.42 + 0.62 * this.glow) }); }
   light(x: number, y: number, z: number, c = 0xffb36a, d = 10) { this.lights.push({ p: V(x, y, z).applyMatrix4(this.m), c: this.T.lamp[2] > this.T.lamp[0] ? 0x8fe8f0 : c, d: d * this.s }); }
   spin(geos: THREE.BufferGeometry[], mat: THREE.Material, p: THREE.Vector3, tilt: THREE.Euler, w: number) { const o = new THREE.Group(), q = new THREE.Mesh(merge(geos), mat), t = new THREE.Group(); q.castShadow = true; t.add(q); t.rotation.copy(tilt); o.add(t); o.position.copy(p).applyMatrix4(this.m); o.scale.setScalar(this.s); this.spins.push({ o: q, ax: V(0, 1, 0), w }); this.extra.push(o); }
   private extra: THREE.Object3D[] = [];
-  flush(root: THREE.Object3D) {
-    for (const [mat, g] of this.slots) { const me = new THREE.Mesh(merge(g), mat), clear = (mat as THREE.MeshBasicMaterial).transparent || mat === GLOW; me.castShadow = !clear; me.receiveShadow = !clear; root.add(me); }
+  *flush(root: THREE.Object3D): Generator<void> {
+    for (const [mat, m] of this.slots) for (const g of m.values()) { const me = new THREE.Mesh(merge(g), mat), clear = (mat as THREE.MeshBasicMaterial).transparent || mat === GLOW; me.geometry.computeBoundingSphere(); me.castShadow = !clear && mat !== UNDER; me.receiveShadow = !clear; root.add(me); yield; }
     if (this.lan.length) for (const [g, mat, k] of [[lampGeo, LAMP, 0], [lampTrim, LAMPT, 1]] as const) { const im = new THREE.InstancedMesh(g, mat, this.lan.length), w = new THREE.Color(1, 1, 1); this.lan.forEach((l, i) => { im.setMatrixAt(i, l.m); im.setColorAt(i, k ? w : l.c); }); im.computeBoundingSphere(); root.add(im); }
     for (const o of this.extra) root.add(o);
   }
@@ -85,7 +88,7 @@ const poly = (n: number, R: number, y: number, o = 0) => Array.from({ length: n 
 const FINIAL: [number, number][] = [[0.0, 0.95], [0.05, 0.8], [0.17, 0.62], [0.2, 0.5], [0.1, 0.36], [0.24, 0.24], [0.3, 0.12], [0.22, 0], [0.34, -0.2]];
 
 /** 六角亭 */
-function pavilion(b: Bag) {
+function pavilion(b: Bag, table = true) {
   const T = b.T, N = 6, y0 = 0.3, o = 0.26;
   b.vc(tint(new THREE.CylinderGeometry(3.98, 4.3, 1.6, N).rotateY(-o + Math.PI / 2).translate(0, y0 - 0.86, 0), T.stoneD, T.stone), tint(new THREE.CylinderGeometry(4.1, 4.1, 0.12, N).rotateY(-o + Math.PI / 2).translate(0, y0 - 0.06, 0), T.stone));
   const c = poly(N, 3, y0, o);
@@ -95,16 +98,16 @@ function pavilion(b: Bag) {
     for (const [p, s] of [[a, 1], [q, -1]] as const) b.vc(tint(box(0.42, 0.13, 0.07).translate(s * 0.32, 0, 0).rotateY(ry).translate(p.x, y0 + 2.36, p.z), T.deco));
     if (i !== 1) { b.vc(tint(box(L - 0.3, 0.08, 0.42).rotateY(ry).translate(m.x, y0 + 0.5, m.z), T.wood), tint(box(L - 0.3, 0.07, 0.07).rotateY(ry).translate(m.x * 1.07, y0 + 0.98, m.z * 1.07), T.col)); for (let k = 1; k < 9; k++) { const p = a.clone().lerp(q, k / 9); b.vc(tint(box(0.04, 0.95, 0.04).rotateY(ry).translate(p.x * 1.05, y0 + 0.5, p.z * 1.05), T.col)); } }
   });
-  b.vc(cyl(0.62, 0.55, 0.12, 0, y0 + 0.66, 0, T.stone, 18), cyl(0.2, 0.28, 0.66, 0, y0, 0, T.stoneD)); for (let i = 0; i < 4; i++) b.vc(cyl(0.22, 0.2, 0.42, Math.cos(i * 1.57) * 1.15, y0, Math.sin(i * 1.57) * 1.15, T.stone));
+  if (table) b.vc(cyl(0.62, 0.55, 0.12, 0, y0 + 0.66, 0, T.stone, 18), cyl(0.2, 0.28, 0.66, 0, y0, 0, T.stoneD)); for (let i = 0; i < 4; i++) b.vc(cyl(0.22, 0.2, 0.42, Math.cos(i * 1.57) * 1.15, y0, Math.sin(i * 1.57) * 1.15, T.stone));
   roof(b, poly(N, 4.35, y0 + 3.05, o), poly(N, 0, y0 + 5.75), 0.85, 1.6); b.vc(lathe(FINIAL, T.gold).translate(0, y0 + 5.75, 0)); poly(N, 4.05, y0 + 3.36, o).forEach((p) => b.lantern(p.x, p.y, p.z, 0.95));
 }
 /** 茅亭 */
-function thatch(b: Bag, bamboo = false) {
+function thatch(b: Bag, bamboo = false, table = true) {
   const T = b.T, y0 = 0.3, R = bamboo ? 2.3 : 1.9, wood = bamboo ? 0x9aa468 : T.wood, straw: [number, number] = [0x8c7448, 0xc8ae76]; b.vc(tint(new THREE.CylinderGeometry(R + 0.7, R + 0.9, 0.9, 20).translate(0, y0 - 0.45, 0), T.stoneD, bamboo ? 0xa89468 : T.stone));
   poly(4, R, y0, 0.785).forEach((p) => { b.vc(cyl(0.09, 0.11, 2.6, p.x, y0, p.z, wood, 8)); if (bamboo) for (let k = 1; k < 5; k++) b.vc(cyl(0.115, 0.115, 0.05, p.x, y0 + k * 0.5, p.z, 0xc8cc8c, 8)); });
   poly(4, R, y0 + 2.5, 0.785).forEach((p, i, a) => { const q = a[(i + 1) % 4]; b.vc(tint(tube([p, q], [0.07, 0.07], { seg: 2, rad: 6 }), wood)); if (i !== 0) for (const h of [0.45, 0.85]) b.vc(tint(tube([p.clone().setY(y0 + h), q.clone().setY(y0 + h)], [0.05, 0.05], { seg: 2, rad: 6 }), wood)); });
   for (let k = 0; k < 4; k++) { const r0 = (R + 1.15) * (1 - k * 0.24), y = y0 + 2.42 + k * 0.52; b.vc(tint(new THREE.CylinderGeometry(r0 * 0.6, r0, 0.62, bamboo ? 4 : 18, 1).rotateY(bamboo ? 0.785 : 0).translate(0, y + 0.3, 0), straw[0], straw[1])); } b.vc(tint(new THREE.ConeGeometry(0.6, 0.9, bamboo ? 4 : 14).rotateY(bamboo ? 0.785 : 0).translate(0, y0 + 4.75, 0), straw[0], straw[1]), orb(0.14, 0, y0 + 5.2, 0, T.gold));
-  b.vc(cyl(0.5, 0.42, 0.1, 0, y0 + 0.55, 0, T.stone, 14), cyl(0.16, 0.2, 0.55, 0, y0, 0, T.stoneD, 8)); b.lantern(0, y0 + 2.75, 0, 0.85);
+  if (table) b.vc(cyl(0.5, 0.42, 0.1, 0, y0 + 0.55, 0, T.stone, 14), cyl(0.16, 0.2, 0.55, 0, y0, 0, T.stoneD, 8)); b.lantern(0, y0 + 2.75, 0, 0.85);
 }
 /** 飞瀑：叠石之间垂下水帘 */
 function waterfall(b: Bag) {
@@ -250,7 +253,7 @@ function starlamp(b: Bag) { const T = b.T; b.vc(cyl(0.22, 0.28, 0.16, 0, 0, 0, T
 function post(b: Bag, c?: [number, number, number]) { const T = b.T; b.vc(cyl(0.06, 0.085, 2.9, 0, -0.05, 0, T.wood, 8), bx(0.36, 0.26, 0.36, 0, 0.08, 0, T.stoneD), tint(tube([V(0, 2.62, -0.15), V(0, 2.86, 0.3), V(0, 2.72, 0.72)], [0.045, 0.035], { seg: 8, rad: 6 }), T.wood), orb(0.1, 0, 2.9, 0, T.gold)); b.lantern(0, 2.76, 0.62, 1.1, c); }
 
 export const MAKE: Record<string, (b: Bag) => void> = {
-  pavilion, pavilionink: pavilion, thatch: (b) => thatch(b), bamboohut: (b) => thatch(b, true), waterfall, buddha, waterhouse, pagoda, bell, stonelamp2: (b) => stonelamp(b, 1.5), stonelamp: (b) => stonelamp(b, 0.9), stele: (b) => stele(b), fence, boat, censer,
+  pavilion: (b) => pavilion(b), pavilionink: (b) => pavilion(b), kiosk: (b) => pavilion(b, false), kioskink: (b) => pavilion(b, false), thatch: (b) => thatch(b), bamboohut: (b) => thatch(b, true), hut: (b) => thatch(b, true, false), waterfall, buddha, waterhouse, pagoda, bell, stonelamp2: (b) => stonelamp(b, 1.5), stonelamp: (b) => stonelamp(b, 0.9), stele: (b) => stele(b), fence, boat, censer,
   flags, stupa, cairn, lion, redwall, crystal, icearch, shardring, icelamp, goldhall, reef, clam, shellpile, shell, ringgate, obelisk, ship, mast, anchor, ribs, skull, vertebra, glowlamp, taihu, seal, brokenarch, colonnade, fallenhall, fallen, stump, jadepost, shardlet, furnace, firebowl: (b) => firebowl(b), firebowl2: (b) => firebowl(b, 1.7), armillary, starlamp, post: (b) => post(b), redpost: (b) => post(b), ghostpost: (b) => post(b),
 };
 
@@ -266,7 +269,7 @@ export function drawSpan(b: Bag, s: Span, lamps = true) {
   for (let i = 0; i < N; i++) { const t = (i + 0.5) / N; b.vc(tint(box(w * 2 * (rope ? 0.94 + ((i * 13) % 5) * 0.02 : 1), 0.08, (L / N) * 0.86, 0, y(t) - 0.045, t * L), tone(i))); }
   for (const k of [-1, 1]) {
     const X = k * (w - 0.05); if (!rope) b.vc(tint(tube([V(X * 0.8, y(0) - 0.16, 0), V(X * 0.8, y(0.5) - 0.16, L / 2), V(X * 0.8, y(1) - 0.16, L)], [0.09, 0.09], { seg: 8, rad: 5 }), T.wood)); const M = Math.max(2, Math.round(L / 1.7)), H = rope ? 1.0 : 0.78, tops: THREE.Vector3[] = [];
-    for (let i = 0; i <= M; i++) { const t = i / M, Y = y(t), z = t * L; const deep = rope ? 0.1 : Math.min(3.4, Math.max(0.4, Y - lerp(terrainH(s.ax, s.az), terrainH((s.ax + s.bx) / 2, (s.az + s.bz) / 2), Math.sin(t * Math.PI)) + 0.6)); if (!rope || i === 0 || i === M) b.vc(cyl(rope ? 0.1 : 0.07, rope ? 0.12 : 0.085, H + deep, X, Y - deep, z, T.wood, 7), orb(rope ? 0.13 : 0.095, X, Y + H, z, T.gold)); tops.push(V(X, Y + H * 0.88, z)); if (rope && i && i < M) b.vc(tint(tube([V(X, Y, z), V(X, Y + H * 0.8, z)], [0.018, 0.018], { seg: 1, rad: 4 }), 0xb8a078)); }
+    for (let i = 0; i <= M; i++) { const t = i / M, Y = y(t), z = t * L; const deep = rope ? 0.1 : terrainH((s.ax + s.bx) / 2, (s.az + s.bz) / 2) < -8 ? 0.45 : Math.min(3.4, Math.max(0.4, Y - lerp(terrainH(s.ax, s.az), terrainH((s.ax + s.bx) / 2, (s.az + s.bz) / 2), Math.sin(t * Math.PI)) + 0.6)); if (!rope || i === 0 || i === M) b.vc(cyl(rope ? 0.1 : 0.07, rope ? 0.12 : 0.085, H + deep, X, Y - deep, z, T.wood, 7), orb(rope ? 0.13 : 0.095, X, Y + H, z, T.gold)); tops.push(V(X, Y + H * 0.88, z)); if (rope && i && i < M) b.vc(tint(tube([V(X, Y, z), V(X, Y + H * 0.8, z)], [0.018, 0.018], { seg: 1, rad: 4 }), 0xb8a078)); }
     for (let i = 0; i < M; i++) { const m = tops[i].clone().lerp(tops[i + 1], 0.5); m.y -= rope ? 0.04 : 0.16; b.vc(tint(tube([tops[i], m, tops[i + 1]], [0.032, 0.032], { seg: 6, rad: 5 }), 0xb8a078)); }
   }
   if (lamps && !rope && L > 3.5) b.lantern(-(w - 0.05), y(1) + 1.25, L, 0.7);

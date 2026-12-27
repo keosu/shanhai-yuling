@@ -61,27 +61,27 @@ export type Shape = 'circle' | 'line' | 'cone' | 'nova' | 'bolts' | 'rain' | 'be
 export interface Move { k: Shape; name: string; wind: number; m: number; r: number; w?: number; n?: number; rest: number; big?: boolean }
 export interface Foe { id: string; name: string; el: El; hp: number; atk: number; armor: number; speed: number; size: number; boss?: boolean; mob?: boolean; script: string[]; text?: string; cite?: string }
 export const MOVES: Record<string, Move> = {
-  bite: { k: 'circle', name: '扑', wind: 0.9, m: 1, r: 1.7, rest: 1.2 }, slam: { k: 'circle', name: '震', wind: 1.7, m: 2, r: 3.2, rest: 1.6, big: true },
-  dash: { k: 'line', name: '冲', wind: 1.1, m: 1.2, r: 9, w: 1.7, rest: 1.4 }, charge: { k: 'line', name: '撞', wind: 1.8, m: 2, r: 13, w: 2.4, rest: 1.8, big: true },
-  sweep: { k: 'cone', name: '扫', wind: 1.1, m: 1.1, r: 5, w: 1.9, rest: 1.3 }, breath: { k: 'cone', name: '吐', wind: 1.5, m: 1.7, r: 8, w: 1.0, rest: 1.7, big: true },
-  nova: { k: 'nova', name: '荡', wind: 1.5, m: 1.6, r: 4.8, rest: 1.6, big: true }, bolts: { k: 'bolts', name: '射', wind: 0.8, m: 0.8, r: 0.6, n: 3, rest: 1.3 }, fan: { k: 'bolts', name: '散', wind: 1.0, m: 0.8, r: 0.6, n: 7, rest: 1.6 },
-  rain: { k: 'rain', name: '落', wind: 1.3, m: 1.1, r: 1.6, n: 7, rest: 1.6 }, storm: { k: 'rain', name: '倾', wind: 1.5, m: 1.3, r: 1.8, n: 12, rest: 2, big: true },
-  beam: { k: 'beam', name: '贯', wind: 1.6, m: 1.8, r: 12, w: 1.6, rest: 1.8, big: true }, pull: { k: 'pull', name: '吞', wind: 2.4, m: 2.4, r: 3.4, rest: 2, big: true },
+  bite: { k: 'circle', name: '扑', wind: 1.03, m: 1, r: 1.7, rest: 1.56 }, slam: { k: 'circle', name: '震', wind: 1.95, m: 2, r: 3.2, rest: 2.08, big: true },
+  dash: { k: 'line', name: '冲', wind: 1.26, m: 1.2, r: 9, w: 1.7, rest: 1.82 }, charge: { k: 'line', name: '撞', wind: 2.07, m: 2, r: 13, w: 2.4, rest: 2.34, big: true },
+  sweep: { k: 'cone', name: '扫', wind: 1.26, m: 1.1, r: 5, w: 1.9, rest: 1.69 }, breath: { k: 'cone', name: '吐', wind: 1.72, m: 1.7, r: 8, w: 1.0, rest: 2.21, big: true },
+  nova: { k: 'nova', name: '荡', wind: 1.72, m: 1.6, r: 4.8, rest: 2.08, big: true }, bolts: { k: 'bolts', name: '射', wind: 0.92, m: 0.8, r: 0.6, n: 3, rest: 1.69 }, fan: { k: 'bolts', name: '散', wind: 1.15, m: 0.8, r: 0.6, n: 7, rest: 2.08 },
+  rain: { k: 'rain', name: '落', wind: 1.49, m: 1.1, r: 1.6, n: 7, rest: 2.08 }, storm: { k: 'rain', name: '倾', wind: 1.72, m: 1.3, r: 1.8, n: 12, rest: 2.6, big: true },
+  beam: { k: 'beam', name: '贯', wind: 1.84, m: 1.8, r: 12, w: 1.6, rest: 2.34, big: true }, pull: { k: 'pull', name: '吞', wind: 2.76, m: 2.4, r: 3.4, rest: 2.6, big: true },
 };
 const F = (id: string, name: string, el: El, hp: number, atk: number, armor: number, speed: number, size: number, script: string, o: Partial<Foe> = {}): Foe => ({ id, name, el, hp, atk, armor, speed, size, script: script.split(' '), ...o });
 export const FOES: Record<string, Foe> = {
   // 小妖：五行各一
-  mob0: F('mob0', '木魅', 0, 150, 11.2, 1, 2.6, 0.8, 'bite bolts bite', { mob: true }), mob1: F('mob1', '烛鬼', 1, 140, 12.6, 1, 2.8, 0.8, 'bolts bite bolts', { mob: true }), mob2: F('mob2', '石敢当', 2, 220, 12.6, 2, 1.8, 1, 'bite nova', { mob: true }), mob3: F('mob3', '剑傀', 3, 180, 14.1, 1, 3, 0.9, 'dash bite dash', { mob: true }), mob4: F('mob4', '螺女', 4, 150, 11.2, 1, 2.4, 0.8, 'bolts rain bite', { mob: true }),
+  mob0: F('mob0', '木魅', 0, 160, 14.3, 1, 2.6, 0.8, 'bite bolts bite', { mob: true }), mob1: F('mob1', '烛鬼', 1, 150, 16.1, 1, 2.8, 0.8, 'bolts bite bolts', { mob: true }), mob2: F('mob2', '石敢当', 2, 240, 16.1, 2, 1.8, 1, 'bite nova', { mob: true }), mob3: F('mob3', '剑傀', 3, 200, 18, 1, 3, 0.9, 'dash bite dash', { mob: true }), mob4: F('mob4', '螺女', 4, 160, 14.3, 1, 2.4, 0.8, 'bolts rain bite', { mob: true }),
   // 灵兽
-  dangkang: F('dangkang', '当康', 2, 1420, 13.2, 3, 3, 1, 'bite dash bite charge'), wenyao: F('wenyao', '文鳐', 4, 1350, 13.2, 3, 3.4, 1, 'bolts dash rain slam'), bifang: F('bifang', '毕方', 1, 1390, 13.2, 3, 3.4, 1, 'fan bite breath rain'),
-  bo: F('bo', '駮', 3, 1550, 14.5, 3, 4, 1.1, 'dash sweep dash charge'), jiao: F('jiao', '狡', 3, 1480, 14.5, 3, 3.8, 1, 'bite bite sweep nova'), jiuwei: F('jiuwei', '九尾狐', 1, 1460, 14.5, 3, 3.6, 1, 'fan rain bite storm'),
-  fuzhu: F('fuzhu', '夫诸', 4, 1590, 14.5, 3, 3.8, 1.1, 'dash rain nova beam'), chenghuang: F('chenghuang', '乘黄', 0, 1620, 14.5, 3, 4, 1.1, 'dash bolts sweep slam'), tiangou: F('tiangou', '天狗', 2, 1590, 15.4, 3, 4, 1, 'bite dash bite pull'),
-  lushu: F('lushu', '鹿蜀', 0, 1420, 13.2, 3, 3.6, 1, 'dash bolts nova bite'),
+  dangkang: F('dangkang', '当康', 2, 1560, 16.9, 3, 3, 1, 'bite dash bite charge'), wenyao: F('wenyao', '文鳐', 4, 1490, 16.9, 3, 3.4, 1, 'bolts dash rain slam'), bifang: F('bifang', '毕方', 1, 1530, 16.9, 3, 3.4, 1, 'fan bite breath rain'),
+  bo: F('bo', '駮', 3, 1710, 18.6, 3, 4, 1.1, 'dash sweep dash charge'), jiao: F('jiao', '狡', 3, 1630, 18.6, 3, 3.8, 1, 'bite bite sweep nova'), jiuwei: F('jiuwei', '九尾狐', 1, 1610, 18.6, 3, 3.6, 1, 'fan rain bite storm'),
+  fuzhu: F('fuzhu', '夫诸', 4, 1750, 18.6, 3, 3.8, 1.1, 'dash rain nova beam'), chenghuang: F('chenghuang', '乘黄', 0, 1780, 18.6, 3, 4, 1.1, 'dash bolts sweep slam'), tiangou: F('tiangou', '天狗', 2, 1750, 19.7, 3, 4, 1, 'bite dash bite pull'),
+  lushu: F('lushu', '鹿蜀', 0, 1560, 16.9, 3, 3.6, 1, 'dash bolts nova bite'),
   // 恶兽
-  taotie: F('taotie', '饕餮', 2, 3450, 17.6, 5, 2.6, 1.7, 'sweep slam bolts pull dash storm', { boss: true, text: '羊身人面，其目在腋下，虎齿人爪，其音如婴儿，是食人。', cite: '北山经，郭璞注为饕餮' }),
-  qiongqi: F('qiongqi', '穷奇', 3, 3500, 18.0, 5, 3.4, 1.7, 'dash fan dash breath storm charge', { boss: true, text: '其状如虎，有翼，食人从首始。', cite: '海内北经' }),
-  taowu: F('taowu', '梼杌', 0, 4500, 20, 6, 3, 1.8, 'slam sweep charge rain nova beam', { boss: true, text: '状如虎而犬毛，长二尺，人面，虎足，猪口牙，搅乱荒中。', cite: '神异经' }),
-  hundun: F('hundun', '混沌', 2, 4900, 21.4, 6, 2.6, 1.8, 'fan nova beam pull storm slam', { boss: true, text: '其状如黄囊，赤如丹火，六足四翼，浑敦无面目，是识歌舞。', cite: '西山经' }),
+  taotie: F('taotie', '饕餮', 2, 3800, 22.5, 5, 2.6, 1.7, 'sweep slam bolts pull dash storm', { boss: true, text: '羊身人面，其目在腋下，虎齿人爪，其音如婴儿，是食人。', cite: '北山经，郭璞注为饕餮' }),
+  qiongqi: F('qiongqi', '穷奇', 3, 3850, 23, 5, 3.4, 1.7, 'dash fan dash breath storm charge', { boss: true, text: '其状如虎，有翼，食人从首始。', cite: '海内北经' }),
+  taowu: F('taowu', '梼杌', 0, 4950, 25.6, 6, 3, 1.8, 'slam sweep charge rain nova beam', { boss: true, text: '状如虎而犬毛，长二尺，人面，虎足，猪口牙，搅乱荒中。', cite: '神异经' }),
+  hundun: F('hundun', '混沌', 2, 5390, 27.4, 6, 2.6, 1.8, 'fan nova beam pull storm slam', { boss: true, text: '其状如黄囊，赤如丹火，六足四翼，浑敦无面目，是识歌舞。', cite: '西山经' }),
 };
 
 // ---------- 心法 ----------
@@ -100,11 +100,31 @@ export const REALMS: Realm[] = [
   { name: '归墟', stage: '金丹', looks: [{ id: 'coral', name: '珊瑚' }, { id: 'isles', name: '浮岛' }, { id: 'wreck', name: '沉舟' }, { id: 'whale', name: '鲸落' }], pets: ['fuzhu', 'chenghuang', 'tiangou'], boss: 'taowu', mobs: ['mob4', 'mob0', 'mob3'], lv: 21, text: '渤海之东，不知几亿万里，有大壑焉，实惟无底之谷，其下无底，名曰归墟。' },
   { name: '混沌', stage: '元婴', looks: [{ id: 'ink', name: '水墨' }, { id: 'ruin', name: '残阙' }, { id: 'ember', name: '朱火' }, { id: 'void', name: '太虚' }], pets: ['lushu', 'jiuwei', 'tiangou'], boss: 'hundun', mobs: ['mob1', 'mob2', 'mob3'], lv: 31, text: '天地混沌如鸡子，万物未生，唯余一画。' },
 ];
-/** 关的种类，写在山门上 */
-export type Kind = 'open' | 'pet' | 'bao' | 'sword' | 'spring' | 'stele' | 'mobs' | 'boss';
+/** 营地的种类，写在图上 */
+export type Kind = 'pet' | 'bao' | 'sword' | 'spring' | 'stele' | 'mobs' | 'boss';
 export const KINDS: Record<Kind, { name: string; sign: string; desc: string }> = {
-  open: { name: '入境', sign: '行', desc: '山路初开' }, pet: { name: '灵兽', sign: '兽', desc: '有灵兽出没，可封灵收服' }, bao: { name: '法宝', sign: '宝', desc: '妖灵守宝，胜后宝匣二选一' }, sword: { name: '剑冢', sign: '剑', desc: '古剑沉埋，候有缘人' }, spring: { name: '灵泉', sign: '泉', desc: '饮之增益气血' }, stele: { name: '古碑', sign: '碑', desc: '观碑悟道，修为大进' }, mobs: { name: '精怪', sign: '妖', desc: '群妖盘踞，修为丰厚' }, boss: { name: '恶兽', sign: '凶', desc: '一境之主' },
+  pet: { name: '灵兽', sign: '兽', desc: '有灵兽出没，可封灵收服' }, bao: { name: '法宝', sign: '宝', desc: '妖灵守宝，胜后宝匣二选一' }, sword: { name: '剑冢', sign: '剑', desc: '古剑沉埋，候有缘人' }, spring: { name: '灵泉', sign: '泉', desc: '饮之增益气血' }, stele: { name: '古碑', sign: '碑', desc: '观碑悟道，修为大进' }, mobs: { name: '精怪', sign: '妖', desc: '群妖盘踞，修为丰厚' }, boss: { name: '恶兽', sign: '凶', desc: '一境之主' },
 };
 export const grow = (lv: number) => 1 + 0.1 * (lv - 1);
 const NUM = '零一二三四五六七八九十';
 export const cn = (n: number): string => (n <= 10 ? NUM[n] : n < 20 ? `十${NUM[n - 10]}` : n % 10 ? `${NUM[Math.floor(n / 10)]}十${NUM[n % 10]}` : `${NUM[n / 10]}十`);
+
+// ---------- 残简：散落各域的《山海经》文字，每域两枚 ----------
+export const SLIPS: Record<string, [string, string][]> = {
+  peach: [['有草焉，其状如韭而青华，其名曰祝余，食之不饥。', '南山经'], ['有木焉，其状如榖而黑理，其华四照，其名曰迷榖，佩之不迷。', '南山经']],
+  bamboo: [['有兽焉，其状如马而白首，其文如虎而赤尾，其音如谣，其名曰鹿蜀，佩之宜子孙。', '南山经'], ['有兽焉，其状如狐而九尾，其音如婴儿，能食人，食者不蛊。', '南山经']],
+  maple: [['有木生山上，名曰枫木。枫木，蚩尤所弃其桎梏，是为枫木。', '大荒南经'], ['有鸟焉，其状如鸡，五采而文，名曰凤皇。是鸟也，饮食自然，自歌自舞，见则天下安宁。', '南山经']],
+  lotus: [['大荒之中，有山名曰日月山，天枢也。', '大荒西经'], ['有女子方浴月。帝俊妻常羲，生月十有二，此始浴之。', '大荒西经']],
+  snow: [['西王母其状如人，豹尾虎齿而善啸，蓬发戴胜，是司天之厉及五残。', '西山经'], ['西海之南，流沙之滨，赤水之后，黑水之前，有大山，名曰昆仑之丘。', '大荒西经']],
+  plum: [['实惟帝之平圃，神英招司之，其状马身而人面，虎文而鸟翼，徇于四海。', '西山经'], ['十巫，从此升降，百药爰在。', '大荒西经']],
+  ice: [['钟山之神，名曰烛阴，视为昼，瞑为夜，吹为冬，呼为夏，不饮，不食，不息，息为风。', '海外北经'], ['其下有弱水之渊环之，其外有炎火之山，投物辄然。', '大荒西经']],
+  summit: [['昆仑之丘，是实惟帝之下都，神陆吾司之。其神状虎身而九尾，人面而虎爪。', '西山经'], ['三危之山，三青鸟居之。是山也，广员百里。', '西山经']],
+  coral: [['汤谷上有扶桑，十日所浴。居水中，有大木，九日居下枝，一日居上枝。', '海外东经'], ['东海之外大壑，少昊之国。', '大荒东经']],
+  isles: [['蓬莱山在海中。大人之市在海中。', '海内北经'], ['女娃游于东海，溺而不返，故为精卫，常衔西山之木石，以堙于东海。', '北山经']],
+  wreck: [['朝阳之谷，神曰天吴，是为水伯。其为兽也，八首人面，八足八尾，皆青黄。', '海外东经'], ['其上有兽，状如牛，苍身而无角，一足，出入水则必风雨，其光如日月，其声如雷，其名曰夔。', '大荒东经']],
+  whale: [['雷泽中有雷神，龙身而人头，鼓其腹。', '海内东经'], ['陵鱼人面，手足，鱼身，在海中。', '海内北经']],
+  ink: [['有神，人面蛇身而赤，直目正乘，其瞑乃晦，其视乃明，不食不寝不息，风雨是谒。是烛九阴，是谓烛龙。', '大荒北经'], ['地之所载，六合之间，四海之内，照之以日月，经之以星辰，纪之以四时，要之以太岁。', '海外南经']],
+  ruin: [['西北海之外，大荒之隅，有山而不合，名曰不周。', '大荒西经'], ['刑天与帝至此争神，帝断其首，葬之常羊之山。乃以乳为目，以脐为口，操干戚以舞。', '海外西经']],
+  ember: [['夸父与日逐走，入日。渴欲得饮，饮于河渭；河渭不足，北饮大泽。未至，道渴而死。弃其杖，化为邓林。', '海外北经'], ['羲和者，帝俊之妻，生十日。', '大荒南经']],
+  void: [['有神十人，名曰女娲之肠，化为神，处栗广之野，横道而处。', '大荒西经'], ['神灵所生，其物异形，或夭或寿，唯圣人能通其道。', '海外南经']],
+};

@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLSL_FADE, patch } from '../render/shared';
 import { V, canvasTex, merge, tint, tube } from '../render/geo';
 import { clamp, fbm, noise3, rng } from '../core/noise';
-import { ALTAR, GLADE, MEADOW, PAVILION, blockers, pathDist, riverW, riverZ, terrainH } from './layout';
-import { PEAK, VC, keep } from './mats';
+import { PEAK, ROCK, VC, keep } from './mats';
+import { PEBBLES, STONES, type Patch } from './ground';
 import type { Look } from './looks';
 import { SPECIES } from './species';
 
@@ -213,52 +213,46 @@ function model(k: string, v: number, far: boolean): Model {
   else m = { parts: SPECIES[k](v, far).map((p) => ({ cast: !far, recv: !far, ...p })), caster: null };
   for (const g of [...m.parts.map((p) => p.g), m.caster]) if (g) g.userData.keep = true; models.set(key, m); return m;
 }
-export function plant(root: THREE.Object3D, list: Seedling[]) {
-  const bag = new Map<string, Seedling[]>(); for (const p of list) { const v = SPECIES[p.k] && p.k !== 'rock' ? p.v % 2 : p.v, key = `${p.k}:${v}:${p.far ? 1 : 0}`; if (!bag.has(key)) bag.set(key, []); bag.get(key)!.push(p); }
-  const q = new THREE.Quaternion(), up = V(0, 1, 0), c = new THREE.Color();
-  for (const [key, ps] of bag) {
-    const [k, v, f] = key.split(':'), md = model(k, +v, f === '1'), ms = ps.map((p) => new THREE.Matrix4().compose(V(p.x, p.y - 0.05, p.z), q.setFromAxisAngle(up, p.rot), V(p.s, p.s * (0.92 + ((p.rot * 7) % 1) * 0.2), p.s)));
-    for (const p of md.parts) { const im = new THREE.InstancedMesh(p.g, p.m, ms.length); ms.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, c.setScalar(0.88 + ((i * 37) % 10) * 0.025)); }); im.castShadow = p.cast; im.receiveShadow = p.recv; im.computeBoundingSphere(); root.add(im); }
-    if (md.caster) { const sh = new THREE.InstancedMesh(md.caster, casterMat, ms.length); ms.forEach((m, i) => sh.setMatrixAt(i, m)); sh.castShadow = true; sh.frustumCulled = false; root.add(sh); }
+/** 远近两套模型的分界、小件的可见距离、投影的范围 */
+const NEAR = 30, SMALL = 66, SHADE = 36, LOW = new Set(['bush', 'azalea', 'azaleaR', 'bush2', 'snowbush', 'glowbush', 'inkbush', 'emberbush']);
+interface Lot { n: number; m: Float32Array; c: Float32Array; /** x, y, z, 半径 */ s: Float32Array; near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; cast: THREE.InstancedMesh[]; d: number; cut: number; key: number }
+const size = (g: THREE.BufferGeometry) => { if (!g.boundingSphere) g.computeBoundingSphere(); return g.boundingSphere!.center.length() + g.boundingSphere!.radius; };
+const fr = new THREE.Frustum(), pv = new THREE.Matrix4(), one = new THREE.Sphere();
+/** 一处场景的草木：每种一组实例，镜头一动便重新挑选——视野外与太远的不画，近处用细模，远处用简模，脚边的才投影 */
+export class Grove {
+  private lots: Lot[] = []; private last = new THREE.Matrix4(); private foot = new THREE.Vector3(1e9, 0, 0); /** 只看远近的整块：草、花 */ patches: Patch[] = [];
+  *build(root: THREE.Object3D, list: Seedling[]): Generator<void> {
+    const bag = new Map<string, Seedling[]>(); for (const p of list) { const v = p.k === 'rock' || BAMBOO[p.k] || STYLE[p.k] ? p.v : p.v % 2, key = `${p.k}:${v}:${p.far ? 1 : 0}`; if (!bag.has(key)) bag.set(key, []); bag.get(key)!.push(p); }
+    const q = new THREE.Quaternion(), up = V(0, 1, 0), t = new THREE.Matrix4();
+    for (const [key, ps] of bag) {
+      const [k, vs, f] = key.split(':'), v = +vs, only = f === '1', rock = k === 'rock', n = ps.length, small = LOW.has(k) || (!STYLE[k] && !BAMBOO[k]);
+      const N = only ? null : model(k, v, false); yield; const F: Model | null = rock ? { parts: [{ g: PEBBLES[v], m: ROCK, cast: false, recv: true }], caster: null } : small ? null : model(k, v, true); yield;
+      const L: Lot = { n, m: new Float32Array(n * 16), c: new Float32Array(n), s: new Float32Array(n * 4), near: [], far: [], cast: [], d: small && !rock ? SMALL : 1e9, cut: rock ? 22 : small ? 1e9 : NEAR, key: -1 }, R = Math.max(...(N ?? F)!.parts.map((p) => size(p.g)));
+      ps.forEach((p, i) => { t.compose(V(p.x, p.y - 0.05, p.z), q.setFromAxisAngle(up, p.rot), V(p.s, p.s * (0.92 + ((p.rot * 7) % 1) * 0.2), p.s)); t.toArray(L.m, i * 16); L.c[i] = 0.88 + ((i * 37) % 10) * 0.025; L.s.set([p.x, p.y, p.z, R * p.s * 1.1 + 0.4], i * 4); });
+      const make = (p: { g: THREE.BufferGeometry; m: THREE.Material; recv?: boolean }, tone: boolean) => { const im = new THREE.InstancedMesh(p.g, p.m, n); im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = !!p.recv; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tone) { im.setColorAt(0, new THREE.Color(1, 1, 1)); im.instanceColor!.setUsage(THREE.DynamicDrawUsage); } root.add(im); return im; };
+      if (N) L.near = N.parts.map((p) => make(p, true)); if (F) L.far = F.parts.map((p) => make(p, true));
+      // 投影件只在画阴影时现身，不占主画面
+      if (N) { const g = N.caster ? [N.caster] : rock ? [STONES[v]] : N.parts.filter((p) => p.cast).map((p) => p.g); for (const c of g) { const im = make({ g: c, m: casterMat }, false); im.castShadow = true; im.onBeforeShadow = () => { im.count = im.userData.n ?? 0; }; im.onBeforeRender = () => { im.count = 0; }; L.cast.push(im); } }
+      this.lots.push(L);
+    }
   }
-}
-
-/** 手工地图「招摇山」的草木 */
-export function homeFlora(): Seedling[] {
-  const r = rng(404), out: Seedling[] = [], taken: [number, number, number][] = [];
-  const add = (k: string, x: number, z: number, s: number) => {
-    const small = STYLE[k]?.shape === 'bush', far = Math.hypot(x, z) > 47; out.push({ k, v: Math.floor(r() * (small ? 2 : 3)), x, y: terrainH(x, z), z, s, rot: r() * 6.283, far });
-    taken.push([x, z, s]); if (!small) blockers.push({ x, z, r: 0.42 * s });
-  };
-  // 构图用的主树：桃花夹岸，松在高处
-  const hero: [string, number, number, number][] = [
-    ['peach', 8.0, 3.4, 1.0], ['peach', -4.5, -9.8, 1.15], ['peach', -19.5, -9.5, 1.3], ['peach', -10.5, 21, 1.2], ['peach', 24.5, 18.5, 1.2],
-    ['round', 27, -11, 1.3], ['round', -20, 17, 1.3], ['pine', 16.5, -17.5, 1.15], ['pine', -3.5, -19, 1.2], ['pine', -25, -15, 1.3], ['maple', 27, 5, 1.2],
-  ];
-  hero.forEach(([k, x, z, s]) => add(k, x, z, s));
-  const ok = (x: number, z: number, gap: number) =>
-    terrainH(x, z) > 0.7 && pathDist(x, z) > 3.2 + gap * 0.4 && Math.hypot(x - ALTAR.x, z - ALTAR.z) > ALTAR.r + 3.5 && Math.hypot(x - MEADOW.x, z - MEADOW.z) > MEADOW.r + 2 && Math.hypot(x - GLADE.x, z - GLADE.z) > GLADE.r + 2 &&
-    Math.hypot(x - PAVILION.x, z - PAVILION.z) > PAVILION.r + 2 && Math.abs(z - riverZ(x)) - riverW(x) > 0.8 &&
-    !taken.some(([a, b, s]) => Math.hypot(a - x, b - z) < gap * (0.6 + 0.4 * s));
-  for (let i = 0; i < 520; i++) {
-    const a = r() * 6.283, d = 13 + Math.sqrt(r()) * 46, x = Math.cos(a) * d, z = Math.sin(a) * d * 0.95 - 2;
-    // 主角身后的镜头区保持通透
-    if (z > 8 && Math.abs(x - 7) < 16) continue;
-    if (d < 26 || !ok(x, z, d < 38 ? 8.4 : 8.8)) continue;
-    const n = noise3(x * 0.07, 6, z * 0.07);
-    add(n > 0.66 ? 'peach' : n < 0.17 ? 'maple' : z < -16 && r() < 0.6 ? 'pine' : 'round', x, z, 0.95 + r() * 0.6);
+  /** 每帧画面之前调用。foot 为镜头所关注之处 */
+  cull(cam: THREE.Camera, foot: THREE.Vector3) {
+    pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const e = this.last.elements, o = pv.elements; let same = this.foot.distanceToSquared(foot) < 0.25; if (same) for (let i = 0; i < 16; i++) if (Math.abs(e[i] - o[i]) > 0.002 * (1 + Math.abs(e[i]))) { same = false; break; } if (same) return;
+    this.last.copy(pv); this.foot.copy(foot); fr.setFromProjectionMatrix(pv); const { x: cx, y: cy, z: cz } = cam.getWorldPosition(one.center); const px = cx, py = cy, pz = cz;
+    for (const p of this.patches) p.o.visible = Math.hypot(p.x - px, p.z - pz) - p.r < p.d;
+    for (const L of this.lots) {
+      const near: number[] = [], far: number[] = [], cast: number[] = [], S = L.s; let key = 0;
+      for (let i = 0; i < L.n; i++) {
+        const x = S[i * 4], y = S[i * 4 + 1], z = S[i * 4 + 2], R = S[i * 4 + 3]; if (L.cast.length && (x - foot.x) ** 2 + (z - foot.z) ** 2 < SHADE * SHADE) { cast.push(i); key = (Math.imul(key, 31) + i * 3 + 1) | 0; }
+        const d = Math.sqrt((x - px) ** 2 + (y - py) ** 2 + (z - pz) ** 2); if (d - R > L.d) continue; one.center.set(x, y + R * 0.4, z); one.radius = R; if (!fr.intersectsSphere(one)) continue; if (d < L.cut && L.near.length || !L.far.length) { near.push(i); key = (Math.imul(key, 31) + i * 3 + 2) | 0; } else { far.push(i); key = (Math.imul(key, 31) + i * 3 + 3) | 0; }
+      }
+      if (key === L.key) continue; L.key = key; for (const [ms, ids] of [[L.near, near], [L.far, far], [L.cast, cast]] as const) for (const im of ms) {
+        const n = ids.length, a = im.instanceMatrix.array as Float32Array, c = im.instanceColor?.array as Float32Array | undefined; im.visible = n > 0; im.count = n; im.userData.n = n; if (!n) continue; ids.forEach((id, k) => { a.set(L.m.subarray(id * 16, id * 16 + 16), k * 16); if (c) c[k * 3] = c[k * 3 + 1] = c[k * 3 + 2] = L.c[id]; });
+        im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, n * 16); im.instanceMatrix.needsUpdate = true; if (im.instanceColor) { im.instanceColor.clearUpdateRanges(); im.instanceColor.addUpdateRange(0, n * 3); im.instanceColor.needsUpdate = true; }
+      }
+    }
   }
-  for (let i = 0; i < 150; i++) {
-    const a = r() * 6.283, d = 9 + Math.sqrt(r()) * 33, x = Math.cos(a) * d, z = Math.sin(a) * d;
-    if (ok(x, z, 2.6)) add(noise3(x * 0.15, 2, z * 0.15) > 0.6 ? 'azalea' : 'bush', x, z, 0.6 + r() * 0.5);
-  }
-  // 两处竹丛
-  for (let i = 0, n = 0; i < 400 && n < 24; i++) {
-    const west = r() < 0.65, x = (west ? -29 : 32) + (r() - 0.5) * 12, z = (west ? 13 : -10) + (r() - 0.5) * 15;
-    if (terrainH(x, z) < 0.8 || Math.abs(z - riverZ(x)) - riverW(x) < 1 || blockers.some((b) => Math.hypot(b.x - x, b.z - z) < 1.6)) continue;
-    out.push({ k: 'bamboo', v: n % 2, x, y: terrainH(x, z) + 0.05, z, s: 0.8 + r() * 0.45, rot: r() * 6.28, far: false }); blockers.push({ x, z, r: 0.9 }); n++;
-  }
-  return out;
 }
 
 // ---------- 远山 ----------
@@ -285,10 +279,6 @@ function peak(kind: PeakKind, v: number) {
   for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const p = at(j / B, ((i % A) / A) * 6.2832); pos.push(p.x, p.y, p.z); if (j < B && i < A) { const a = j * (A + 1) + i, b = a + A + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.userData.keep = true; const o = { g, at }; peakGeo.set(key, o); return o;
 }
-export const HOME_PEAKS: [number, number, number, number][] = [
-  [-27, -58, 6.2, 25], [-15, -70, 5.6, 33], [24, -62, 6, 27], [36, -70, 7, 36], [-46, -56, 8, 30], [-62, -34, 9, 27],
-  [58, -40, 9, 26], [-36, -104, 10, 46], [3, -118, 9, 34], [15, -112, 8, 42], [52, -104, 11, 50], [-74, -80, 12, 44], [84, -74, 12, 40], [-72, 6, 10, 24], [72, 8, 10, 22],
-];
 /** 摆远山，返回峰顶与崖壁上的落树点。list: [x, z, 半径, 高, 底 y] */
 export function buildPeaks(root: THREE.Object3D, kind: PeakKind, list: [number, number, number, number, number?][], trees: string[] = [], seed = 88): Seedling[] {
   if (kind === 'none') return []; const r = rng(seed), out: Seedling[] = [], bag: THREE.Matrix4[][] = [[], [], []], q = new THREE.Quaternion(), up = V(0, 1, 0);

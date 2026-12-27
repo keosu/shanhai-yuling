@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { G } from '../render/shared';
 import { P, Particles, burst, rnd, spread } from '../fx/particles';
 import { rng } from '../core/noise';
-import { groundH, onSite, pathDist, terrainH } from './layout';
+import { groundH, onSite, roadside, terrainH } from './layout';
 import { LOOKS } from './looks';
 
 /** 环境回应：草被踩倒再弹起、水面涟漪、脚步尘土与水花、惊飞的蝴蝶。 */
@@ -10,7 +10,7 @@ export class Interact {
   private N = 192; private data = new Uint8Array(192 * 192); private live = new Map<number, number>(); private tex: THREE.DataTexture; private ri = 0;
   private flies: { g: THREE.Group; l: THREE.Mesh; r: THREE.Mesh; home: THREE.Vector3; ph: number; calm: number }[] = [];
   constructor(scene: THREE.Scene, public fx: Particles) {
-    this.tex = new THREE.DataTexture(this.data, this.N, this.N, THREE.RedFormat); this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter; this.tex.needsUpdate = true; G.uTramp.value = this.tex;
+    this.tex = new THREE.DataTexture(this.data, this.N, this.N, THREE.RedFormat); this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter; this.tex.wrapS = this.tex.wrapT = THREE.RepeatWrapping; this.tex.needsUpdate = true; G.uTramp.value = this.tex; // 每九十六米重复一次，图再大也够用
     const wing = new THREE.CircleGeometry(0.075, 7).scale(1, 1.25, 1).rotateX(-Math.PI / 2).translate(0.07, 0, 0), r = rng(31), cols = [0xf6efe0, 0xe9c9a0, 0xb9cfe0];
     for (let i = 0; i < 9; i++) {
       const m = new THREE.MeshLambertMaterial({ color: cols[i % 3], side: THREE.DoubleSide, emissive: cols[i % 3], emissiveIntensity: 0.15 }), g = new THREE.Group(), R = new THREE.Mesh(wing, m), L = new THREE.Mesh(wing, m); L.scale.x = -1; g.add(L, R); scene.add(g);
@@ -22,7 +22,7 @@ export class Interact {
   private rehome(h: THREE.Vector3, cx: number, cz: number) { for (let i = 0; i < 20; i++) { const x = cx + rnd(7), z = cz + rnd(7); if (terrainH(x, z) > 0.6) { h.set(x, terrainH(x, z) + 0.45 + Math.random() * 0.6, z); return; } } }
   press(x: number, z: number, r: number, amt = 1) {
     const N = this.N, cx = (x / 96 + 0.5) * N, cz = (z / 96 + 0.5) * N, R = (r / 96) * N, k = Math.ceil(R);
-    for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { const X = Math.round(cx) + i, Z = Math.round(cz) + j; if (X < 0 || Z < 0 || X >= N || Z >= N) continue; const v = amt * Math.max(0, 1 - Math.hypot(X - cx, Z - cz) / R); const id = Z * N + X; if (v > (this.live.get(id) ?? 0)) this.live.set(id, v); }
+    for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { const X = Math.round(cx) + i, Z = Math.round(cz) + j, v = amt * Math.max(0, 1 - Math.hypot(X - cx, Z - cz) / R), id = (((Z % N) + N) % N) * N + (((X % N) + N) % N); if (v > (this.live.get(id) ?? 0)) this.live.set(id, v); }
   }
   ripple(x: number, z: number, s = 1) { G.uRip.value[this.ri = (this.ri + 1) % 12].set(x, z, G.uTime.value, s); }
   splash(p: THREE.Vector3, k = 1) {
@@ -34,7 +34,7 @@ export class Interact {
   step(p: THREE.Vector3, speed: number) {
     const th = terrainH(p.x, p.z), k = Math.min(1.4, speed / 4);
     if (th < 0.02 && groundH(p.x, p.z) - th < 0.05) { this.splash(p, 0.6 + k * 0.7); return 'water' as const; }
-    const hard = groundH(p.x, p.z) - th > 0.05 || pathDist(p.x, p.z) < 1.35;
+    const hard = groundH(p.x, p.z) - th > 0.05 || roadside(p.x, p.z) < -0.15;
     if (hard) this.fx.emit(2, { tex: P.smoke, at: spread(p, 0.08), vel: burst([0.1, 0.35], 0.15), life: [0.35, 0.7], size: [0.14, 0.26], grow: 2.2, col: 0xcfc4ad, alpha: 0.28 * k, drag: 2 });
     else {
       this.press(p.x, p.z, 0.75, 0.9);
@@ -46,7 +46,8 @@ export class Interact {
     if (this.live.size) { for (const [id, v] of this.live) { const n = v - dt * (0.16 + v * 0.34); if (n <= 0.01) { this.live.delete(id); this.data[id] = 0; } else { this.live.set(id, n); this.data[id] = Math.min(255, n * 255); } } this.tex.needsUpdate = true; }
     const pl = G.uPlayer.value;
     for (const f of this.flies) {
-      const p = f.g.position, near = Math.hypot(p.x - pl.x, p.z - pl.z) < 2.3;
+      if (!f.g.visible) continue; const p = f.g.position, away = Math.hypot(p.x - pl.x, p.z - pl.z), near = away < 2.3;
+      if (away > 34) { const a = Math.random() * 6.283; this.rehome(f.home, pl.x + Math.cos(a) * 21, pl.z + Math.sin(a) * 21); p.copy(f.home); continue; } // 随人搬到近旁
       if (near && f.calm <= 0) { f.calm = 2.5; const a = Math.atan2(p.z - pl.z, p.x - pl.x) + rnd(0.7); this.rehome(f.home, p.x + Math.cos(a) * 9, p.z + Math.sin(a) * 9); }
       f.calm -= dt; const hot = f.calm > 0 ? 3.2 : 1, a = t * 0.9 + f.ph;
       const gx = f.home.x + Math.sin(a) * 1.1, gz = f.home.z + Math.sin(a * 1.7 + 1) * 0.9, gy = f.home.y + Math.sin(a * 2.3) * 0.22 + (f.calm > 0 ? 1.3 : 0), k = 1 - Math.exp(-dt * 0.9 * hot);

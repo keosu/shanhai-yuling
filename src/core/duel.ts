@@ -76,7 +76,7 @@ export class Duel {
   /** 此刻放出能否接上相生 */
   links(i: number) { return !!this.qi && this.qi.t > 0 && sheng(this.qi.el, this.slots[i].skill.el); }
   cast(i: number) {
-    if (!this.can(i)) return false; const s = this.slots[i], k = s.skill, f = this.aim()!, link = this.links(i); this.sp -= k.cost; s.cd = k.cd; this.chain = link ? this.chain + 1 : 1; this.best = Math.max(this.best, this.chain); this.qi = { el: k.el, t: QI }; this.gap = 0.3;
+    if (!this.can(i)) return false; const s = this.slots[i], k = s.skill, f = this.aim()!, link = this.links(i); this.sp -= k.cost; s.cd = k.cd; this.chain = link ? this.chain + 1 : 1; this.best = Math.max(this.best, this.chain); this.qi = { el: k.el, t: QI }; this.gap = 1.1;
     if (s.kind === 'sword') { this.hero.lock = 0.45; this.hero.inv = Math.max(this.hero.inv, k.cast + 0.35); } if (s.pet >= 0) { const p = this.pets[s.pet]; p.busy = k.cast + k.hits[k.hits.length - 1].t; if (k.fx?.hide) p.hide = k.fx.hide; }
     const chain = this.chain, bonus = link ? 1.5 : 1, to = this.foes.indexOf(f); this.ev.push({ t: 'cast', slot: i, skill: k, to, chain, x: f.x, z: f.z }); if (link && this.has('sheng')) this.heal(0.03);
     let px = f.x, pz = f.z;
@@ -191,15 +191,15 @@ export class Duel {
     // 躲开脚下的朱砂痕：灵兽会看一半的招
     const z = this.zones.find((q) => !q.soft && q.t < 0.55 && q.id % 2 === 0 && inZone(q, p.x, p.z)); if (z) this.walk(p, p.x + (p.x - z.x || 0.1) * 3, p.z + (p.z - z.z || 0.1) * 3, 6.5, dt); else this.walk(p, f.x + Math.sin(go) * R, f.z + Math.cos(go) * R, 5.2, dt);
     p.yaw += wrap(Math.atan2(f.x - p.x, f.z - p.z) - p.yaw) * Math.min(1, dt * 7);
-    if (p.atk <= 0 && near(p, f) < R + 1.6) { p.atk = 2.1 + i * 0.13; p.busy = 0.45; const to = this.target; this.ev.push({ t: 'bite', pet: i, to }); this.after(bolt ? 0.42 : 0.26, () => { if (this.foes[to]) this.deal(to, 0.46 * (this.has('tong') ? 1.5 : 1), p.el, 'pet', 0.14); }); }
+    if (p.atk <= 0 && near(p, f) < R + 1.6) { p.atk = 2.8 + i * 0.17; p.busy = 0.45; const to = this.target; this.ev.push({ t: 'bite', pet: i, to }); this.after(bolt ? 0.42 : 0.26, () => { if (this.foes[to]) this.deal(to, 0.61 * (this.has('tong') ? 1.5 : 1), p.el, 'pet', 0.19); }); }
   }
   private walk(u: { x: number; z: number }, x: number, z: number, v: number, dt: number) { const d = Math.hypot(x - u.x, z - u.z); if (d < 0.25) return; const s = Math.min(d, v * dt * Math.min(1, d / 1.2)); u.x += ((x - u.x) / d) * s; u.z += ((z - u.z) / d) * s; }
 
   /** 主角飞剑：走着也打，近身时更重 */
   private swordStep(dt: number) {
-    const h = this.hero, f = this.aim(); h.atk -= dt; if (!f || h.atk > 0 || h.lock > 0) return; const d = near(h, f); if (d > 12) return; const n = h.combo++ % 3, close = d < f.r + 2.4, to = this.target, el = SWORDS[this.set.sword].el, r = 1 + 0.12 * ((this.set.swordRank ?? 1) - 1); h.atk = n === 2 ? 1.15 : 0.78;
-    this.ev.push({ t: 'slash', n, to, near: close }); if (++this.strikes % 6 === 0 && this.sp < SP) { this.sp = Math.min(SP, this.sp + 1); this.ev.push({ t: 'sp', n: 1 }); }
-    this.after(close ? 0.2 : 0.3, () => { this.deal(to, (n === 2 ? 0.95 : 0.55) * (close ? 1.25 : 1) * r, el, 'sword', n === 2 ? 0.3 : 0.1); if (n === 2 && this.has('jian')) this.foes.forEach((o, j) => { const c = this.foes[to]; if (!o.dead && c && near(o, c) < 3) this.deal(j, 0.7, el, 'sword', 0.1); }); });
+    const h = this.hero, f = this.aim(); h.atk -= dt; if (!f || h.atk > 0 || h.lock > 0) return; const d = near(h, f); if (d > 12) return; const n = h.combo++ % 3, close = d < f.r + 2.4, to = this.target, el = SWORDS[this.set.sword].el, r = 1 + 0.12 * ((this.set.swordRank ?? 1) - 1); h.atk = n === 2 ? 1.55 : 1.02;
+    this.ev.push({ t: 'slash', n, to, near: close }); if (++this.strikes % 5 === 0 && this.sp < SP) { this.sp = Math.min(SP, this.sp + 1); this.ev.push({ t: 'sp', n: 1 }); }
+    this.after(close ? 0.2 : 0.3, () => { this.deal(to, (n === 2 ? 1.25 : 0.72) * (close ? 1.25 : 1) * r, el, 'sword', n === 2 ? 0.4 : 0.13); if (n === 2 && this.has('jian')) this.foes.forEach((o, j) => { const c = this.foes[to]; if (!o.dead && c && near(o, c) < 3) this.deal(j, 0.92, el, 'sword', 0.13); }); });
   }
 
   /** 随心：替玩家放招。先接相生，再挑相克；下一环快好了就等一等 */

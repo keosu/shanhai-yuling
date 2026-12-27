@@ -26,7 +26,7 @@ function letters() {
 
 /** 演一场。返回的函数在择定后调用：选中的飞来，落选的散作流光 */
 export async function unveil(S: Show, kind: PropKind, prop: { x: number; z: number; use(): Promise<void> }, items: Item[]): Promise<(id: string | null) => Promise<void>> {
-  const { e, view, pos } = S, G = V(prop.x, groundH(prop.x, prop.z), prop.z), F = G.clone().sub(pos).setY(0).normalize(), day = S.dusk(0.62), me = () => V(pos.x, pos.y + 1.1, pos.z), up = (h: number) => G.clone().add(V(0, h, 0));
+  const { e, view, pos } = S, G = V(prop.x, groundH(prop.x, prop.z), prop.z), F = G.clone().sub(pos).setY(0).lengthSq() > 0.01 ? G.clone().sub(pos).setY(0).normalize() : V(0, 0, 1), day = S.dusk(0.62), me = () => V(pos.x, pos.y + 1.1, pos.z), up = (h: number) => G.clone().add(V(0, h, 0));
   // 镜头绕到侧面平一些的那一边，主角与宝物都看得见
   const R = V(F.z, 0, -F.x), eye = (s: number) => G.clone().addScaledVector(F, -6).addScaledVector(R, s * 7.6), lump = (s: number) => [0.4, 0.7, 1].reduce((a, k) => { const q = G.clone().lerp(eye(s), k); return a + Math.max(0, groundH(q.x, q.z) - G.y) + Math.abs(groundH(q.x, q.z) - G.y) * 0.1; }, 0), s = lump(1) <= lump(-1) ? 1 : -1, cam = eye(s); cam.y = Math.max(groundH(cam.x, cam.z) + 1.4, G.y + 2.9); view.to(cam, up(1.7).addScaledVector(F, -0.6), 44, 4); S.aside(R.clone().multiplyScalar(-s), F);
   const right = V(0, 0, 0).crossVectors(G.clone().sub(cam).setY(0).normalize(), V(0, 1, 0)).normalize();

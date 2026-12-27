@@ -209,13 +209,44 @@ export const TAIL: Record<Bone, string[]> = { home: ['坞'], creek: ['溪', '涧
 const ring = (n: number, R: number, r: number, o = 0): [number, number, number][] => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * 6.2832 + o) * R, Math.sin((i / n) * 6.2832 + o) * R, r]);
 const all = (r: number): { r: number; solid: [number, number, number][] } => ({ r, solid: [[0, 0, r * 0.9]] });
 export const KIT: Record<string, { r: number; solid: [number, number, number][] }> = {
-  pavilion: { r: 4.4, solid: [...ring(6, 3, 0.25, 0.26), [0, 0, 0.7]] }, pavilionink: { r: 4.4, solid: [...ring(6, 3, 0.25, 0.26), [0, 0, 0.7]] }, thatch: { r: 2.8, solid: [...ring(4, 1.9, 0.2, 0.785), [0, 0, 0.5]] }, waterfall: all(5), bamboohut: { r: 3.2, solid: [...ring(4, 2.3, 0.2, 0.785), [0, 0, 0.5]] }, buddha: all(3.6),
+  pavilion: { r: 4.4, solid: [...ring(6, 3, 0.25, 0.26), [0, 0, 0.7]] }, pavilionink: { r: 4.4, solid: [...ring(6, 3, 0.25, 0.26), [0, 0, 0.7]] }, kiosk: { r: 4.4, solid: ring(6, 3, 0.25, 0.26) }, kioskink: { r: 4.4, solid: ring(6, 3, 0.25, 0.26) }, hut: { r: 3.2, solid: ring(4, 2.3, 0.2, 0.785) }, thatch: { r: 2.8, solid: [...ring(4, 1.9, 0.2, 0.785), [0, 0, 0.5]] }, waterfall: all(5), bamboohut: { r: 3.2, solid: [...ring(4, 2.3, 0.2, 0.785), [0, 0, 0.5]] }, buddha: all(3.6),
   waterhouse: { r: 4.2, solid: ring(8, 3, 0.25, 0.39) }, pagoda: all(3), bell: { r: 2.6, solid: [...ring(4, 1.8, 0.25, 0.785), [0, 0, 0.9]] }, stonelamp2: all(0.8), stele: all(1), fence: { r: 2.4, solid: [[-1.6, 0, 0.5], [0, 0, 0.5], [1.6, 0, 0.5]] }, boat: all(1.4), censer: all(1.1),
   flags: { r: 4, solid: [[0, 0, 0.4], ...ring(5, 3.4, 0.2)] }, stupa: all(2.8), cairn: all(1.3), lion: all(0.9), redwall: { r: 4.6, solid: [[-3.6, 0, 0.7], [-2.4, 0, 0.7], [2.4, 0, 0.7], [3.6, 0, 0.7]] }, crystal: all(2.8), icearch: { r: 4.4, solid: [[-3.4, 0, 1.1], [3.4, 0, 1.1]] }, shardring: all(1.4), goldhall: all(4.8),
   reef: all(3.2), clam: all(1.7), shellpile: all(1), ringgate: { r: 3.6, solid: [[-2.4, 0, 0.8], [2.4, 0, 0.8]] }, obelisk: all(1), ship: all(5.6), mast: all(1.2), anchor: all(1.3), ribs: { r: 7, solid: [[-3.6, -3, 0.5], [3.6, -3, 0.5], [-3.6, 0, 0.5], [3.6, 0, 0.5], [-3.6, 3, 0.5], [3.6, 3, 0.5]] }, skull: all(2.8), vertebra: all(1.3),
   taihu: all(2.4), seal: all(1.2), brokenarch: { r: 5, solid: [[-3.6, 0, 1], [3.6, 0, 1]] }, colonnade: { r: 4.6, solid: ring(6, 3.8, 0.6) }, fallenhall: { r: 5, solid: [...ring(6, 3.4, 0.5), [0, 0, 1.6]] }, fallen: all(1.8), furnace: all(2.8), firebowl2: all(1), armillary: all(3), 
   post: all(0.2), redpost: all(0.2), ghostpost: all(0.2), stonelamp: all(0.35), icelamp: all(0.35), shell: all(0.35), glowlamp: all(0.35), firebowl: all(0.4), starlamp: all(0.3), jadepost: all(0.3), stump: all(0.45), shardlet: all(0.35),
 };
+/** 幽处的类型：瀑石之后、亭中、丘后、池心、石隙、高台、林间；群岛与浮岛另有岛背、孤屿 */
+export type NookKind = 'fall' | 'kiosk' | 'knoll' | 'pond' | 'hollow' | 'perch' | 'grove' | 'back' | 'islet';
+/** 幽处的地名，各样貌先取自己的，再取通用的 */
+export const HINT: Record<string, Partial<Record<NookKind, string[]>>> = {
+  any: { fall: ['石后', '崖阴', '巨石后'], kiosk: ['听雨亭', '望云亭', '半山亭'], knoll: ['崖下', '坡后', '幽坳', '转山处'], pond: ['池心', '潭中洲', '小瀛'], hollow: ['石隙', '小洞天', '环丘中'], perch: ['望台', '高坪', '小丘'], grove: ['林间', '林深处', '密林中'], back: ['岛背', '背风处', '岩后', '崖阴', '矶后'], islet: ['孤屿', '小洲', '外岛', '沙渚'] },
+  peach: { fall: ['瀑后'], kiosk: ['问花亭', '流觞亭'], knoll: ['花荫', '桃坞'], pond: ['浮萍渚'], hollow: ['桃花洞'], perch: ['望溪台'], grove: ['桃林深处'] },
+  bamboo: { fall: ['瀑后', '佛龛后'], kiosk: ['竹里馆', '听篁榭'], knoll: ['竹坞', '笋坡'], hollow: ['竹隙'], perch: ['停琴台'], grove: ['幽篁里', '竹深处'] },
+  maple: { fall: ['瀑后', '塔阴'], kiosk: ['停车亭', '晚照亭'], knoll: ['枫坳', '霜坡'], perch: ['丹霞台'], grove: ['枫林深处', '红叶间'] },
+  lotus: { fall: ['塔阴'], kiosk: ['藕香榭', '听荷榭'], knoll: ['柳岸', '芦湾'], pond: ['藕花深处'], grove: ['柳荫'], back: ['柳岸', '荷塘背', '芦湾'], islet: ['藕花深处', '鹭洲', '萤渚'] },
+  snow: { fall: ['塔阴'], kiosk: ['负雪亭', '寒酥亭'], knoll: ['雪坳', '背风坡'], hollow: ['冰隙'], perch: ['望雪台'], grove: ['雪松间'] },
+  plum: { fall: ['塔阴'], kiosk: ['疏影亭', '暗香亭'], knoll: ['梅坞', '雪坳'], pond: ['冰湖心'], perch: ['踏雪台'], grove: ['梅林深处'], back: ['梅坞', '雪矶后'], islet: ['冰湖心', '寒洲'] },
+  ice: { fall: ['冰棱后', '晶簇后'], kiosk: ['冰柱间', '寒玉廊'], knoll: ['冰坳', '寒穴'], pond: ['冰湖心'], hollow: ['冰隙', '玄冰罅'], perch: ['凝光台'], grove: ['冰林中'] },
+  summit: { fall: ['殿后', '阙阴'], kiosk: ['朝元亭', '捧日亭'], knoll: ['云坳', '松坡'], pond: ['天池心'], perch: ['迎旭台'], grove: ['松间'] },
+  coral: { fall: ['礁后', '贝阙后'], kiosk: ['沉殿', '珠宫旧柱'], knoll: ['珊瑚坳', '沙丘后'], hollow: ['贝穴', '礁隙'], perch: ['明珰台'], grove: ['珊瑚丛中', '海藻间'] },
+  isles: { fall: ['塔阴'], kiosk: ['云中亭', '方壶亭'], knoll: ['云坳'], perch: ['云梯顶'], grove: ['琼林间'], back: ['岛背', '悬圃角', '云根', '石后'], islet: ['浮石', '云外屿', '天隅'] },
+  wreck: { fall: ['舟后', '残帆后'], kiosk: ['渔棚'], knoll: ['芦荡', '沙丘后'], pond: ['浅滩心'], hollow: ['礁隙'], perch: ['瞭台'], grove: ['苇丛中'], back: ['岛背', '沙咀', '芦荡', '矶后'], islet: ['孤屿', '鸥渚', '搁浅处'] },
+  whale: { fall: ['骨后', '颅骨后'], kiosk: ['鲸腹', '肋骨间'], knoll: ['幽坳', '海沟旁'], hollow: ['骨穴', '幽隙'], perch: ['沉星台'], grove: ['荧藻间'] },
+  ink: { fall: ['湖石后'], kiosk: ['留白亭', '无言亭'], knoll: ['墨坳', '空山后'], pond: ['砚池心'], hollow: ['石罅'], perch: ['飞白台'], grove: ['疏林中'], back: ['矶后', '墨坳', '湖石后'], islet: ['一点墨', '孤舟渡'] },
+  ruin: { fall: ['残殿后', '断墙后'], kiosk: ['残柱间', '旧廊'], knoll: ['荒丘后', '土坳'], pond: ['废池心'], hollow: ['地窖', '故垒中'], perch: ['烽台'], grove: ['枯木间'] },
+  ember: { fall: ['炉后', '丹炉阴'], kiosk: ['断柱间', '火神廊'], knoll: ['焦丘后', '灰坳'], pond: ['熔池心'], hollow: ['黑曜隙', '灰井'], perch: ['炼丹台'], grove: ['焦木间'] },
+  void: { fall: ['仪后', '星轨后'], kiosk: ['星柱间', '银汉廊'], knoll: ['星坳', '石影后'], pond: ['虚空心'], perch: ['观星台'], grove: ['星石间'], back: ['岛背', '星隅', '石影后', '暗面'], islet: ['浮石', '星槎', '天外'] },
+};
+/** 幽处所用的亭廊：中央空着，好放东西 */
+export const KIOSK: Record<string, string> = { peach: 'kiosk', bamboo: 'hut', maple: 'kiosk', lotus: 'waterhouse', snow: 'kiosk', plum: 'kiosk', ice: 'colonnade', summit: 'kiosk', coral: 'colonnade', isles: 'kiosk', wreck: 'hut', whale: 'ribs', ink: 'kioskink', ruin: 'colonnade', ember: 'colonnade', void: 'colonnade' };
+/** 中央的地标 [元件, 倍数]：高大，老远便望得见 */
+export const BEACON: Record<string, [string, number][]> = {
+  peach: [['waterfall', 1.25], ['pagoda', 1.2]], bamboo: [['buddha', 1.45], ['pagoda', 1.15]], maple: [['pagoda', 1.3]], lotus: [['pagoda', 1.25]], snow: [['stupa', 1.5], ['pagoda', 1.25]], plum: [['pagoda', 1.25]], ice: [['crystal', 1.7]], summit: [['goldhall', 1.15], ['pagoda', 1.35]],
+  coral: [['reef', 1.6]], isles: [['pagoda', 1.35]], wreck: [['ship', 1.2]], whale: [['skull', 1.7]], ink: [['taihu', 1.8], ['pagoda', 1.2]], ruin: [['fallenhall', 1.15], ['pagoda', 1.2]], ember: [['furnace', 1.6]], void: [['armillary', 1.55]],
+};
+/** 古木巨石，立在林间作指路的标记：种、倍数 */
+export const GIANT: Record<string, [string, number]> = { peach: ['peach', 2.1], bamboo: ['round', 2.1], maple: ['ginkgo', 2.3], lotus: ['willow', 2], snow: ['snowpine', 2], plum: ['plum', 2.2], ice: ['spike', 2.2], summit: ['pine', 2.1], coral: ['coralfan', 2.6], isles: ['glowtree', 2.2], wreck: ['dead', 2.2], whale: ['glowstalk', 2.6], ink: ['inkpine', 2.1], ruin: ['ginkgo', 2.1], ember: ['obsidian', 2.2], void: ['starstone', 2.2] };
 /** 可散布的草木石：挡路半径系数（0 不挡），是否高大（避开镜头），最小间距 */
 export const SOW: Record<string, { b: number; tall?: boolean; gap: number }> = {
   peach: { b: 0.42, tall: true, gap: 6 }, round: { b: 0.42, tall: true, gap: 6 }, pine: { b: 0.42, tall: true, gap: 6 }, mapleR: { b: 0.42, tall: true, gap: 6 }, ginkgo: { b: 0.42, tall: true, gap: 6 }, willow: { b: 0.42, tall: true, gap: 6.5 }, plum: { b: 0.36, tall: true, gap: 5.4 }, plumred: { b: 0.36, tall: true, gap: 6 }, snowpine: { b: 0.4, tall: true, gap: 5 }, glowtree: { b: 0.42, tall: true, gap: 6 }, glowviolet: { b: 0.42, tall: true, gap: 6 }, inkpine: { b: 0.42, tall: true, gap: 6.5 }, inktree: { b: 0.42, tall: true, gap: 6.5 }, dead: { b: 0.36, tall: true, gap: 6 }, bamboo: { b: 0.9, tall: true, gap: 2.6 }, bambooink: { b: 0.9, tall: true, gap: 3.4 },
