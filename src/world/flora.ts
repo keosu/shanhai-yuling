@@ -58,7 +58,7 @@ const LEAF_PARS = 'uniform vec3 uLo; uniform vec3 uHi; uniform float uSnow; unif
 function leafMat(kind: string) {
   const s = STYLE[kind];
   const map = (texCache[s.tex] ??= leafTexture(s.tex));
-  return (matCache[kind] ??= keep(patch(new THREE.MeshLambertMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide }), {
+  return (matCache[kind] ??= keep(patch(new THREE.MeshLambertMaterial({ map, alphaTest: 0.36, alphaToCoverage: true, side: THREE.DoubleSide }), {
     key: 'leaf',
     uniforms: { uLo: { value: new THREE.Color(s.lo) }, uHi: { value: new THREE.Color(s.hi) }, uSnow: { value: s.snow ?? 0 }, uEm: { value: s.em ?? 0 } },
     vPars: 'attribute float aAO; varying float vAO;',

@@ -117,7 +117,7 @@ const FLOWER = (() => {
     c.fillStyle = '#ffd23e'; c.beginPath(); c.arc(0, 0, 7, 0, 7); c.fill();
   });
   tex.userData.keep = true; const g = merge([0, 1, 2].map((i) => new THREE.PlaneGeometry(0.2, 0.2).rotateX(-1.0).rotateY(i * 2.1).translate(Math.cos(i * 2.1) * 0.13, 0.42 + i * 0.05, Math.sin(i * 2.1) * 0.13)));
-  g.userData.keep = true; return { g, m: keep(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide })) };
+  g.userData.keep = true; return { g, m: keep(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide })) };
 })();
 /** 只在离镜头 d 米内才画的一块 */
 export interface Patch { o: THREE.Object3D; x: number; z: number; r: number; d: number }

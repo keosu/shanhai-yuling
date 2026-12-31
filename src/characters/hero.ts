@@ -1,114 +1,124 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { deform, outline, toon } from '../render/shared';
+import { SOFT, deform, outline, toon } from '../render/shared';
 import { V, canvasTex, merge, tint, tube } from '../render/geo';
 import { clamp, lerp, smooth } from '../core/noise';
 
-/** 脸：大眼、眉心朱砂。平面投影到头部正面。 */
+/** 脸：大而低的眼、淡眉、小口、眉心朱砂。平面投影到头部正面。 */
 const faceTex = (shut = false) => canvasTex(1024, 1024, (c) => {
-  c.fillStyle = '#fbe4d4'; c.fillRect(0, 0, 1024, 1024);
+  c.fillStyle = '#fde9dc'; c.fillRect(0, 0, 1024, 1024);
+  const lash = '#232a3d', path = (w: number, col: string, f: () => void) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); f(); c.stroke(); };
   for (const s of [-1, 1]) {
-    const bl = c.createRadialGradient(512 + s * 250, 640, 0, 512 + s * 250, 640, 95);
-    bl.addColorStop(0, 'rgba(240,140,130,.38)'); bl.addColorStop(1, 'rgba(255,120,120,0)');
-    c.fillStyle = bl; c.fillRect(0, 0, 1024, 1024);
-    c.save(); c.translate(512 + s * 180, 520); c.scale(s, 1);
-    if (shut) { c.strokeStyle = '#1a2233'; c.lineCap = 'round'; c.lineWidth = 16; c.beginPath(); c.moveTo(-66, 20); c.quadraticCurveTo(0, 62, 72, 16); c.stroke(); c.lineWidth = 15; c.strokeStyle = '#2a3046'; c.beginPath(); c.moveTo(-58, -146); c.quadraticCurveTo(10, -186, 82, -150); c.stroke(); c.restore(); continue; }
-    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(0, 6, 72, 92, 0, 0, 7); c.fill();
-    const ir = c.createLinearGradient(0, -80, 0, 95);
-    ir.addColorStop(0, '#0c2f45'); ir.addColorStop(0.5, '#157f93'); ir.addColorStop(1, '#6fe6d6');
-    c.fillStyle = ir; c.beginPath(); c.ellipse(-3, 10, 58, 84, 0, 0, 7); c.fill();
-    c.fillStyle = '#07202f'; c.beginPath(); c.ellipse(-3, 2, 26, 42, 0, 0, 7); c.fill();
-    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(-24 * s, -30, 19, 25, 0, 0, 7); c.fill(); c.beginPath(); c.ellipse(20 * s, 44, 9, 12, 0, 0, 7); c.fill();
-    c.strokeStyle = '#1a2233'; c.lineCap = 'round'; c.lineWidth = 21; c.beginPath(); c.moveTo(-70, -36); c.quadraticCurveTo(-6, -116, 74, -44); c.lineTo(97, -60); c.stroke();
-    c.lineWidth = 6; c.beginPath(); c.moveTo(-36, 100); c.quadraticCurveTo(5, 112, 46, 88); c.stroke();
-    c.lineWidth = 15; c.strokeStyle = '#2a3046'; c.beginPath(); c.moveTo(-58, -146); c.quadraticCurveTo(10, -186, 82, -150); c.stroke();
+    const bx = 512 + s * 262, bl = c.createRadialGradient(bx, 668, 0, bx, 668, 104); bl.addColorStop(0, 'rgba(244,138,128,.42)'); bl.addColorStop(0.55, 'rgba(244,138,128,.17)'); bl.addColorStop(1, 'rgba(244,138,128,0)'); c.fillStyle = bl; c.fillRect(0, 0, 1024, 1024);
+    c.save(); c.translate(512 + s * 178, 546); c.scale(s, 1);
+    // 眉：内粗外细
+    c.fillStyle = '#4a4f66'; c.beginPath(); c.moveTo(-58, -142); c.quadraticCurveTo(14, -184, 92, -146); c.quadraticCurveTo(14, -166, -56, -127); c.fill();
+    if (shut) { path(15, lash, () => { c.moveTo(-74, 22); c.quadraticCurveTo(0, 74, 82, 18); }); path(9, lash, () => { c.moveTo(70, 28); c.lineTo(98, 36); }); c.restore(); continue; }
+    c.save(); c.beginPath(); c.ellipse(0, 6, 80, 98, 0, 0, 7); c.fillStyle = '#fff'; c.fill(); c.clip();
+    const ir = c.createLinearGradient(0, -84, 0, 104); ir.addColorStop(0, '#12304c'); ir.addColorStop(0.42, '#1f7d93'); ir.addColorStop(0.8, '#63d3c8'); ir.addColorStop(1, '#b5f3e2');
+    c.fillStyle = ir; c.beginPath(); c.ellipse(-4, 10, 65, 90, 0, 0, 7); c.fill(); path(6, 'rgba(14,44,66,.75)', () => c.ellipse(-4, 10, 64, 89, 0, 0, 7));
+    c.fillStyle = '#0a2036'; c.beginPath(); c.ellipse(-4, 2, 27, 42, 0, 0, 7); c.fill();
+    const lid = c.createLinearGradient(0, -100, 0, -30); lid.addColorStop(0, 'rgba(20,34,58,.55)'); lid.addColorStop(1, 'rgba(20,34,58,0)'); c.fillStyle = lid; c.fillRect(-90, -100, 180, 72);
+    c.restore();
+    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(-4 - 23 * s, -30, 22, 28, 0, 0, 7); c.fill(); c.beginPath(); c.ellipse(-4 + 25 * s, 50, 11, 14, 0, 0, 7); c.fill();
+    // 上睫：一笔由细到粗，眼尾挑起
+    c.fillStyle = lash; c.beginPath(); c.moveTo(-86, -22); c.quadraticCurveTo(-30, -122, 48, -96); c.quadraticCurveTo(82, -82, 90, -46); c.lineTo(118, -62); c.quadraticCurveTo(108, -26, 84, -14); c.quadraticCurveTo(70, -66, 22, -80); c.quadraticCurveTo(-44, -84, -86, -22); c.fill();
+    path(5, 'rgba(120,72,66,.55)', () => { c.moveTo(-54, -108); c.quadraticCurveTo(10, -138, 74, -106); }); path(6, 'rgba(60,46,62,.7)', () => { c.moveTo(-34, 105); c.quadraticCurveTo(14, 116, 58, 84); });
     c.restore();
   }
-  c.strokeStyle = '#b0503f'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(472, 716); c.quadraticCurveTo(512, 748, 552, 716); c.stroke();
-  c.fillStyle = 'rgba(224,140,112,.8)'; c.beginPath(); c.ellipse(512, 634, 9, 6, 0, 0, 7); c.fill();
-  c.fillStyle = '#d8322a'; c.beginPath(); c.moveTo(512, 322); c.quadraticCurveTo(530, 358, 512, 384); c.quadraticCurveTo(494, 358, 512, 322); c.fill();
+  path(8, '#b4574a', () => { c.moveTo(478, 738); c.quadraticCurveTo(512, 764, 546, 738); }); c.fillStyle = 'rgba(232,132,120,.5)'; c.beginPath(); c.ellipse(512, 766, 17, 6, 0, 0, 7); c.fill();
+  c.fillStyle = 'rgba(226,146,120,.75)'; c.beginPath(); c.ellipse(512, 660, 8, 5, 0, 0, 7); c.fill();
+  c.fillStyle = '#d2362c'; c.beginPath(); c.moveTo(512, 336); c.quadraticCurveTo(529, 368, 512, 392); c.quadraticCurveTo(495, 368, 512, 336); c.fill();
 });
 
 /** 发丝与衣摆的惯性位移，由主角运动驱动。 */
 const uSway = { value: new THREE.Vector3() };
 const swayer = (y0: number, y1: number, k: number) => <T extends THREE.Material>(m: T) => deform(m, `sway${y0}${y1}${k}`, `float k=smoothstep(${y0.toFixed(2)},${y1.toFixed(2)},transformed.y); transformed+=uSway*k*k*${k.toFixed(2)};`, { uSway }, 'uniform vec3 uSway;');
 
+/** 头发：发根深、发梢浅，头顶一圈柔光 */
+const HAIR = (cy: number) => toon({ rim: 0.3, more: {
+  key: 'hair', uniforms: { uHa: { value: new THREE.Color(0x30364a) }, uHb: { value: new THREE.Color(0x5d6786) }, uHc: { value: new THREE.Color(0xa3b2d0) } },
+  vPars: 'varying vec3 vOP;', vBegin: 'vOP=position;', fPars: 'varying vec3 vOP; uniform vec3 uHa; uniform vec3 uHb; uniform vec3 uHc;',
+  fColor: `vec3 hp=vOP-vec3(0.,${cy.toFixed(2)},0.); float el=hp.y/max(length(hp),1e-3), az=atan(hp.x,hp.z), jag=.03*sin(az*13.)+.018*sin(az*23.+1.);
+    diffuseColor.rgb=mix(uHa,uHb,smoothstep(-.1,-1.15,hp.y)); diffuseColor.rgb=mix(diffuseColor.rgb,uHc,smoothstep(0.,.05,el-.58-jag)*smoothstep(0.,.05,.72-jag*.5-el)*step(hp.y,.56)*.5);`,
+} });
+
 function head() {
   const g = new THREE.Group(), cy = 0.44;
   const hg = new THREE.SphereGeometry(0.5, 48, 36), p = hg.attributes.position, uv = hg.attributes.uv;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const jaw = smooth(-0.02, -0.5, y); x *= 1.0 - jaw * 0.3; z *= 0.93 - jaw * 0.1; y *= 0.92;
+    const jaw = smooth(-0.04, -0.52, y) ** 1.35, cheek = Math.exp(-(((y + 0.13) / 0.13) ** 2)); x *= 1 - jaw * 0.34 + cheek * 0.03; z *= 0.93 - jaw * 0.1; y *= 0.92;
     if (z > 0) z += 0.02 * smooth(0.1, -0.35, y);
     p.setXYZ(i, x, y + cy, z);
     if (z > 0) uv.setXY(i, x / 1.02 + 0.5, y / 0.98 + 0.5); else uv.setXY(i, 0.02, 0.98);
   }
   hg.computeVertexNormals();
-  const open = faceTex(), shut = faceTex(true), faceMat = toon({ map: open, rim: 0.15 }), face = new THREE.Mesh(hg, faceMat); g.add(face); outline(face, 0.011, 0x5a2f2a);
-  const ears = [-1, 1].map((s) => new THREE.SphereGeometry(0.095, 14, 10).scale(0.5, 1, 0.75).translate(s * 0.485, cy - 0.04, -0.02));
-  const ear = new THREE.Mesh(merge(ears), toon({ color: 0xffd3bd })); g.add(ear);
+  const open = faceTex(), shut = faceTex(true), faceMat = toon({ map: open, rim: 0.12, gradientMap: SOFT }), face = new THREE.Mesh(hg, faceMat); g.add(face); outline(face, 0.008, 0x8a5347);
 
-  // 发：头壳 + 中分刘海 + 鬓发 + 披发
+  // 发：一整片头壳，发际线随方位起落，边缘向里收；外面再叠刘海、鬓发与披发
   const h: THREE.BufferGeometry[] = [];
-  const cap = new THREE.SphereGeometry(0.535, 48, 32, 0, Math.PI * 2, 0, Math.PI * 0.86).toNonIndexed(), cp = cap.attributes.position, keep: number[] = [];
-  for (let i = 0; i < cp.count; i += 3) {
-    let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += cp.getX(i + k) / 3; y += cp.getY(i + k) / 3; z += cp.getZ(i + k) / 3; }
-    if (z > 0.02 && y < 0.30 - Math.abs(x) * 0.25) continue;
-    if (z > -0.1 && y < -0.05) continue;
-    for (let k = 0; k < 3; k++) keep.push(cp.getX(i + k), cp.getY(i + k) * 0.95 + cy, cp.getZ(i + k) * 0.97);
-  }
-  const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
-  const cn = new Float32Array(keep.length); for (let i = 0; i < keep.length; i += 3) { const v = V(keep[i], keep[i + 1] - cy, keep[i + 2]).normalize(); v.toArray(cn, i); }
-  cg.setAttribute('normal', new THREE.BufferAttribute(cn, 3)); h.push(cg);
-  const lock = (pts: [number, number, number][], r: number[], flat = 0.42) => h.push(tube(pts.map(([x, y, z]) => V(x, y + cy, z)), r, { seg: 16, rad: 9, flat }));
+  { const W = 72, H = 26, pos: number[] = [], idx: number[] = [];
+    for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) {
+      const a = (i / W) * 6.28319 - Math.PI, b = Math.abs(a), end = lerp(lerp(0.7, 0.95, smooth(0.04, 0.36, b)), 2.3, smooth(0.62, 1.5, b)), th = (end * j) / H, r = 0.54 - 0.055 * smooth(0.86, 1, j / H);
+      pos.push(Math.sin(th) * Math.sin(a) * r, Math.cos(th) * r * 0.96 + cy, Math.sin(th) * Math.cos(a) * r * 0.98); if (j < H && i < W) { const k = j * (W + 1) + i; idx.push(k, k + W + 1, k + 1, k + 1, k + W + 1, k + W + 2); }
+    }
+    const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); s.setIndex(idx); s.computeVertexNormals();
+    const n = s.attributes.normal; for (let j = 0; j <= H; j++) { const a = j * (W + 1), b = a + W, v = V(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); } h.push(s); }
+  const lock = (pts: [number, number, number][], r: number[], flat = 0.42, seg = 22) => h.push(tube(pts.map(([x, y, z]) => V(x, y + cy, z)), r, { seg, rad: 10, flat }));
   for (const s of [-1, 1]) {
-    lock([[s * 0.02, 0.47, 0.24], [s * 0.14, 0.38, 0.43], [s * 0.3, 0.17, 0.46], [s * 0.37, 0.0, 0.41]], [0.1, 0.15, 0.11, 0.01]);
-    lock([[s * 0.0, 0.48, 0.24], [s * 0.06, 0.36, 0.47], [s * 0.15, 0.2, 0.52], [s * 0.21, 0.1, 0.5]], [0.08, 0.11, 0.07, 0.008]);
-    lock([[s * 0.2, 0.45, 0.2], [s * 0.38, 0.3, 0.33], [s * 0.49, 0.05, 0.28], [s * 0.48, -0.16, 0.24]], [0.1, 0.15, 0.1, 0.01]);
-    lock([[s * 0.42, 0.24, 0.16], [s * 0.52, -0.08, 0.2], [s * 0.49, -0.42, 0.2], [s * 0.42, -0.74, 0.24]], [0.09, 0.1, 0.07, 0.008], 0.5);
+    lock([[s * 0.02, 0.5, 0.18], [s * 0.15, 0.41, 0.41], [s * 0.31, 0.2, 0.46], [s * 0.42, -0.04, 0.38], [s * 0.455, -0.24, 0.31]], [0.07, 0.125, 0.115, 0.06, 0.005]);
+    lock([[s * 0.005, 0.5, 0.2], [s * 0.055, 0.4, 0.45], [s * 0.15, 0.27, 0.525], [s * 0.27, 0.13, 0.5], [s * 0.345, 0.0, 0.455]], [0.05, 0.085, 0.075, 0.05, 0.004]);
+    lock([[s * 0.16, 0.48, 0.08], [s * 0.41, 0.3, 0.2], [s * 0.525, 0.03, 0.17], [s * 0.52, -0.22, 0.14]], [0.1, 0.16, 0.12, 0.012]);
+    lock([[s * 0.44, 0.22, 0.14], [s * 0.525, -0.08, 0.19], [s * 0.505, -0.4, 0.24], [s * 0.445, -0.68, 0.3], [s * 0.465, -0.93, 0.29]], [0.01, 0.062, 0.054, 0.04, 0.004], 0.5, 26);
+    lock([[s * 0.4, 0.2, -0.06], [s * 0.5, -0.12, -0.08], [s * 0.475, -0.42, -0.16], [s * 0.4, -0.7, -0.27], [s * 0.36, -0.94, -0.34]], [0.02, 0.135, 0.13, 0.085, 0.005], 0.5, 26);
   }
-  for (const [x, w, L] of [[0, 0.15, -0.98], [-0.17, 0.13, -0.9], [0.17, 0.13, -0.9], [-0.31, 0.1, -0.7], [0.31, 0.1, -0.7]]) lock([[x * 1.05, 0.12, -0.42 + Math.abs(x) * 0.35], [x * 1.12, -0.22, -0.5 + Math.abs(x) * 0.3], [x * 0.86, (L - 0.2) / 2 - 0.1, -0.44 + Math.abs(x) * 0.12], [x * 0.7, L, -0.5]], [w * 0.8, w, w * 0.8, 0.012], 0.55);
-  h.push(new THREE.SphereGeometry(0.2, 22, 16).scale(1, 0.95, 1).translate(0, cy + 0.62, -0.06));
-  lock([[0.12, 0.52, 0.04], [0.02, 0.62, 0.16], [-0.14, 0.68, 0.04]], [0.05, 0.075, 0.02], 0.6);
-  const hs = swayer(cy - 0.05, cy - 1.1, 1), hair = new THREE.Mesh(merge(h), hs(toon({ color: 0x3f4660, rim: 0.35 }))); g.add(hair); hs(outline(hair, 0.012, 0x141a28).material as THREE.Material);
+  lock([[0.0, 0.47, 0.3], [-0.035, 0.37, 0.475], [-0.075, 0.26, 0.53], [-0.085, 0.16, 0.54]], [0.01, 0.034, 0.024, 0.003]); lock([[0.01, 0.47, 0.3], [0.05, 0.37, 0.475], [0.08, 0.29, 0.525], [0.12, 0.21, 0.535]], [0.01, 0.028, 0.02, 0.003]);
+  // 披发：一片宽而扁的长发收向腰间，外覆几绺
+  lock([[0, 0.36, -0.3], [0, 0.0, -0.43], [0, -0.42, -0.49], [0, -0.74, -0.5], [0, -0.98, -0.53], [0.02, -1.14, -0.56]], [0.05, 0.44, 0.43, 0.34, 0.19, 0.01], 0.3, 34);
+  for (const [x, w, L] of [[0.02, 0.12, -1.04], [-0.2, 0.11, -0.98], [0.22, 0.11, -0.95], [-0.38, 0.085, -0.8], [0.39, 0.085, -0.78]]) lock([[x * 0.8, 0.34, -0.4 + Math.abs(x) * 0.42], [x * 1.04, -0.2, -0.575 + Math.abs(x) * 0.36], [x * 0.92, L * 0.62, -0.59 + Math.abs(x) * 0.24], [x * 0.66, L, -0.6 + Math.abs(x) * 0.08]], [0.01, w, w * 0.8, 0.005], 0.5, 26);
+  // 发髻：扁圆一团，绕两道
+  h.push(new THREE.SphereGeometry(0.155, 24, 18).scale(1, 0.92, 1).translate(0, cy + 0.66, -0.07), new THREE.TorusGeometry(0.105, 0.062, 12, 28).rotateX(Math.PI / 2 - 0.16).translate(0, cy + 0.63, -0.07), new THREE.TorusGeometry(0.07, 0.05, 12, 24).rotateX(Math.PI / 2 + 0.3).translate(0.01, cy + 0.74, -0.075));
+  const hs = swayer(cy - 0.05, cy - 1.1, 1), hair = new THREE.Mesh(merge(h), hs(HAIR(cy))); g.add(hair); hs(outline(hair, 0.0085, 0x171d30).material as THREE.Material);
 
-  // 玉冠、发簪、发带
-  const jade = [
-    tint(new THREE.CylinderGeometry(0.155, 0.185, 0.13, 20, 1).translate(0, cy + 0.5, -0.05), 0xd3b06c), tint(new THREE.TorusGeometry(0.175, 0.022, 8, 24).rotateX(Math.PI / 2).translate(0, cy + 0.565, -0.05), 0xffdf8a),
-    tint(new THREE.SphereGeometry(0.05, 12, 9).translate(0, cy + 0.52, 0.125), 0x5fe0c0), tint(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 8).rotateZ(Math.PI / 2 - 0.12).translate(0, cy + 0.6, -0.06), 0x8ff0d4), tint(new THREE.SphereGeometry(0.045, 10, 8).translate(0.31, cy + 0.64, -0.06), 0xffd66b),
-  ];
-  const cr = new THREE.Mesh(merge(jade), toon({ vertexColors: true })); g.add(cr);
+  // 莲瓣金冠、玉簪、步摇
+  const gold = 0xe2bd72, jade: THREE.BufferGeometry[] = [tint(new THREE.TorusGeometry(0.165, 0.024, 10, 32).rotateX(Math.PI / 2).translate(0, cy + 0.535, -0.06), gold), tint(new THREE.SphereGeometry(0.042, 14, 10).scale(1, 1.2, 0.8).translate(0, cy + 0.585, 0.115), 0x6fe0c6)];
+  for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.28319; jade.push(tint(new THREE.SphereGeometry(0.05, 10, 8).scale(1, 1.7, 0.36).rotateX(0.3).translate(0, 0.045, 0.165).rotateY(a).translate(0, cy + 0.55, -0.06), 0xc99b50, 0xffe7ac)); }
+  jade.push(tint(new THREE.CylinderGeometry(0.013, 0.017, 0.62, 8).rotateZ(Math.PI / 2 - 0.14).translate(0, cy + 0.64, -0.07), 0xa4efdc), tint(new THREE.SphereGeometry(0.036, 12, 9).translate(-0.31, cy + 0.597, -0.07), 0x8be8d0));
+  for (let k = 0; k < 5; k++) { const a = k * 1.2566; jade.push(tint(new THREE.SphereGeometry(0.03, 9, 7).scale(1, 1, 0.55).translate(0.32 + Math.cos(a) * 0.04, cy + 0.685 + Math.sin(a) * 0.04, -0.06), 0xf6c3cf)); } jade.push(tint(new THREE.SphereGeometry(0.022, 9, 7).translate(0.32, cy + 0.685, -0.04), 0xffe08a));
+  for (let k = 0; k < 5; k++) jade.push(tint(new THREE.SphereGeometry(k === 4 ? 0.024 : 0.012, 8, 6).scale(1, k === 4 ? 1.5 : 1, 1).translate(0.335, cy + 0.62 - k * 0.043, -0.055), k === 4 ? 0x7fe3cb : 0xffe08a));
+  const cr = new THREE.Mesh(merge(jade), toon({ vertexColors: true, rim: 0.5 })); g.add(cr); outline(cr, 0.006, 0x6b4a24);
   const ribbon = new THREE.Group();
-  for (const s of [-1, 1]) { const r = new THREE.Mesh(tube([V(0, 0, 0), V(s * 0.12, -0.12, -0.2), V(s * 0.2, -0.5, -0.36), V(s * 0.17, -0.95, -0.42)], [0.045, 0.055, 0.055, 0.05], { seg: 16, rad: 6, flat: 0.14 }), toon({ color: 0x6fa8a2, side: THREE.DoubleSide })); ribbon.add(r); }
-  ribbon.position.set(0, cy + 0.52, -0.24); g.add(ribbon);
+  for (const s of [-1, 1]) { const r = new THREE.Mesh(tube([V(0, 0, 0), V(s * 0.09, -0.02, -0.17), V(s * 0.16, -0.4, -0.45), V(s * 0.19, -0.85, -0.48), V(s * 0.27, -1.28, -0.4)], [0.03, 0.05, 0.052, 0.056, 0.062], { seg: 30, rad: 8, flat: 0.12 }), toon({ color: 0x86c3ba, side: THREE.DoubleSide })); ribbon.add(r); }
+  ribbon.position.set(0, cy + 0.55, -0.24); g.add(ribbon);
   g.traverse((o) => { o.castShadow = o instanceof THREE.Mesh && !(o.material instanceof THREE.MeshBasicMaterial); });
   return { g, ribbon, blink: (v: boolean) => { faceMat.map = v ? shut : open; } };
 }
 
-/** 道袍贴图：交领右衿、朱红腰带、前襟与云纹下摆。u=0.5 为正前方。 */
+/** 卷云纹一排 */
+const clouds = (c: CanvasRenderingContext2D, y: number, n: number, k: number, col: string, w: number) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; for (let i = 0; i < n; i++) { const x = ((i + 0.4) * 1024) / n; c.beginPath(); for (let q = 0; q <= 26; q++) { const a = q * 0.42, r = (23 - q * 0.78) * k; c.lineTo(x + Math.cos(a) * r, y - Math.sin(a) * r); } c.moveTo(x + 23 * k, y); c.quadraticCurveTo(x + 26 * k, y + 28 * k, x + 56 * k, y + 24 * k); c.stroke(); } };
+const fill = (c: CanvasRenderingContext2D, ...s: [number, string][]) => { const g = c.createLinearGradient(0, 0, 0, 1024); for (const [k, v] of s) g.addColorStop(k, v); c.fillStyle = g; c.fillRect(0, 0, 1024, 1024); };
+const TEAL = '#4b8488', GOLD = '#dcc088';
+/** 里衣：交领右衿，长裙由白渐青。u=0.5 为正前方。 */
 const robeTex = () => canvasTex(1024, 1024, (c) => {
-  const g = c.createLinearGradient(0, 0, 0, 1024); g.addColorStop(0, '#fbfdfb'); g.addColorStop(0.55, '#eef6f4'); g.addColorStop(1, '#bfe3e0');
-  c.fillStyle = g; c.fillRect(0, 0, 1024, 1024);
-  c.strokeStyle = 'rgba(110,160,175,.4)'; c.lineWidth = 5;
-  for (let i = 0; i < 20; i++) { c.beginPath(); c.moveTo(i * 52 + 14, 540); c.lineTo(i * 52 + ((i % 3) - 1) * 12 + 14, 930); c.stroke(); }
+  fill(c, [0, '#fdfefc'], [0.55, '#f4faf7'], [0.8, '#d6ecE7'], [1, '#9fcfca']);
+  c.strokeStyle = 'rgba(120,170,178,.34)'; c.lineWidth = 6; for (let i = 0; i < 18; i++) { const x = i * 57 + 28; c.beginPath(); c.moveTo(x, 520); c.quadraticCurveTo(x + 6, 720, x + ((i % 3) - 1) * 14, 936); c.stroke(); }
   const band = (pts: [number, number][], w: number, col: string) => { c.strokeStyle = col; c.lineWidth = w; c.lineJoin = 'round'; c.lineCap = 'butt'; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
-  // 内领
-  c.fillStyle = '#ffd9c4'; c.beginPath(); c.moveTo(440, 0); c.lineTo(584, 0); c.lineTo(508, 120); c.fill();
+  c.fillStyle = '#ffdccb'; c.beginPath(); c.moveTo(440, 0); c.lineTo(584, 0); c.lineTo(508, 128); c.fill();
   // 右衽：左襟压右襟，从观者看成 y 字
-  band([[418, 0], [508, 160]], 50, '#4d8587'); band([[418, 0], [508, 160]], 8, '#d8bd84');
-  band([[606, 0], [508, 160], [386, 420]], 50, '#4d8587'); band([[606, 0], [508, 160], [386, 420]], 8, '#d8bd84');
-  band([[470, 520], [440, 1024]], 40, '#5f9695'); band([[470, 520], [440, 1024]], 6, '#d8bd84');
-  // 腰带
-  c.fillStyle = '#a34f43'; c.fillRect(0, 420, 1024, 104); c.fillStyle = '#d8bd84'; c.fillRect(0, 416, 1024, 9); c.fillRect(0, 519, 1024, 9);
-  c.fillStyle = '#a8d6c4'; c.beginPath(); c.arc(512, 472, 36, 0, 7); c.fill(); c.strokeStyle = '#d8bd84'; c.lineWidth = 9; c.stroke();
-  // 下摆
-  c.fillStyle = '#4d8587'; c.fillRect(0, 930, 1024, 94); c.fillStyle = '#d8bd84'; c.fillRect(0, 924, 1024, 9);
-  c.strokeStyle = '#cfe4dc'; c.lineWidth = 7;
-  for (let i = 0; i < 13; i++) { const x = i * 79 + 34; c.beginPath(); for (let k = 0; k <= 26; k++) { const a = k * 0.42, q = 23 - k * 0.78; c.lineTo(x + Math.cos(a) * q, 978 - Math.sin(a) * q); } c.moveTo(x + 23, 978); c.quadraticCurveTo(x + 26, 1006, x + 56, 1002); c.stroke(); }
+  for (const l of [[[418, 0], [508, 168]], [[606, 0], [508, 168], [400, 430]]] as [number, number][][]) { band(l, 46, TEAL); band(l, 54, 'rgba(0,0,0,0)'); band(l.map(([x, y]) => [x + 19, y + 9]), 7, GOLD); }
+  c.fillStyle = TEAL; c.fillRect(0, 944, 1024, 80); c.fillStyle = GOLD; c.fillRect(0, 936, 1024, 9); clouds(c, 986, 13, 0.8, '#d8ece4', 6);
+});
+/** 外衫：淡青薄衫，两襟与下摆镶边，背后一枝疏梅。u=0、1 为两襟，0.5 为背后。 */
+const coatTex = () => canvasTex(1024, 1024, (c) => {
+  fill(c, [0, '#e2f2ed'], [0.5, '#bfe0d9'], [1, '#86bdb8']);
+  c.strokeStyle = 'rgba(70,120,126,.22)'; c.lineWidth = 6; for (let i = 0; i < 16; i++) { const x = i * 64 + 32; c.beginPath(); c.moveTo(x, 480); c.lineTo(x + ((i % 3) - 1) * 10, 930); c.stroke(); }
+  c.fillStyle = TEAL; c.fillRect(0, 938, 1024, 86); c.fillRect(0, 0, 38, 1024); c.fillRect(986, 0, 38, 1024); c.fillStyle = GOLD; c.fillRect(38, 930, 948, 9); c.fillRect(36, 0, 7, 934); c.fillRect(981, 0, 7, 934); clouds(c, 984, 12, 0.85, '#d8ece4', 6);
+  for (const [x, y, k] of [[250, 800, 1], [330, 730, 0.7], [774, 800, 1], [700, 735, 0.7], [512, 830, 1], [430, 860, 0.7], [600, 858, 0.75]]) { c.fillStyle = 'rgba(255,255,255,.85)'; for (let q = 0; q < 5; q++) { const a = q * 1.2566 - 1.57; c.beginPath(); c.arc(x + Math.cos(a) * 17 * k, y + Math.sin(a) * 17 * k, 14 * k, 0, 7); c.fill(); } c.fillStyle = '#e8a6a6'; c.beginPath(); c.arc(x, y, 8 * k, 0, 7); c.fill(); }
 });
 
 const RECOLOR: Record<string, [string, string]> = {
-  '0,0': ['#ffe6d6', '#ffcdb4'], '0,2': ['#ffffff', '#cfe6ea'], '4,0': ['#5f9695', '#3f6f73'], '7,4': ['#ffe0cd', '#f7c0a4'], '7,2': ['#f2f7f7', '#b9ced8'], '3,4': ['#3b4a66', '#1f2942'],
+  '0,0': ['#ffe6d6', '#ffcdb4'], '0,2': ['#ffffff', '#dcefec'], '4,0': ['#5f9695', '#3f6f73'], '7,4': ['#ffe0cd', '#f7c0a4'], '7,2': ['#f2f7f7', '#b9ced8'], '3,4': ['#5b7f88', '#34525f'],
 };
 
 export async function loadHero(scene: THREE.Scene) {
@@ -122,43 +132,53 @@ export async function loadHero(scene: THREE.Scene) {
   tex.flipY = false;
   const limbMat = toon({ map: tex });
   const limbs = ['Mage_ArmLeft', 'Mage_ArmRight', 'Mage_LegLeft', 'Mage_LegRight'].map((n) => get(n) as THREE.SkinnedMesh);
-  for (const m of limbs) { m.material = limbMat; m.castShadow = true; m.frustumCulled = false; outline(m, 0.011); }
+  for (const m of limbs) { m.material = limbMat; m.castShadow = true; m.frustumCulled = false; outline(m, 0.008, 0x4a5a66); }
 
   // 道袍：横截面放样，自动按高度与左右分配骨骼权重，下摆随腿摆动
   const ref = limbs[0], bones = ref.skeleton.bones, bi = (n: string) => bones.findIndex((b) => b.name === n);
   const B = { chest: bi('chest'), spine: bi('spine'), hips: bi('hips'), l: bi('upperlegl'), r: bi('upperlegr') };
-  const rows: [number, number, number][] = [[1.3, 0.13, 0.12], [1.24, 0.2, 0.16], [1.16, 0.34, 0.21], [1.02, 0.365, 0.265], [0.88, 0.345, 0.27], [0.76, 0.325, 0.265], [0.66, 0.335, 0.28], [0.54, 0.385, 0.33], [0.4, 0.435, 0.39], [0.27, 0.485, 0.44], [0.16, 0.53, 0.49]];
-  const W = 44, pos: number[] = [], uv: number[] = [], idx: number[] = [], si: number[] = [], sw: number[] = [];
-  rows.forEach(([y, rx, rz], j) => {
-    for (let i = 0; i <= W; i++) {
-      const a = (i / W) * 6.28319 - Math.PI, fold = 1 + Math.sin(a * 9) * 0.028 * smooth(0.6, 0.16, y), x = Math.sin(a) * rx * fold, z = Math.cos(a) * rz * fold;
-      pos.push(x, y, z); uv.push(i / W, 1 - (1.3 - y) / 1.14);
-      const leg = smooth(0.58, 0.18, y) * 0.62, side = smooth(-0.22, 0.22, x), up = smooth(0.7, 0.95, y), low = smooth(0.72, 0.56, y);
-      si.push(y > 0.7 ? B.chest : B.l, y > 0.7 ? B.spine : B.r, B.hips, 0);
-      if (y > 0.7) sw.push(up * (1 - low), (1 - up) * (1 - low), low, 0); else sw.push(leg * side, leg * (1 - side), 1 - leg, 0);
-      if (j < rows.length - 1 && i < W) { const k = j * (W + 1) + i; idx.push(k, k + W + 1, k + 1, k + 1, k + W + 1, k + W + 2); }
-    }
-  });
-  const rg = new THREE.BufferGeometry();
-  rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  rg.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); rg.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-  rg.setIndex(idx); rg.computeVertexNormals();
-  // 接缝处法线对齐
-  const nn = rg.attributes.normal; for (let j = 0; j < rows.length; j++) { const a = j * (W + 1), b = a + W, v = V(nn.getX(a) + nn.getX(b), nn.getY(a) + nn.getY(b), nn.getZ(a) + nn.getZ(b)).normalize(); nn.setXYZ(a, v.x, v.y, v.z); nn.setXYZ(b, v.x, v.y, v.z); }
-  const robe = new THREE.SkinnedMesh(rg, toon({ map: robeTex(), side: THREE.DoubleSide }));
-  const rs = swayer(0.66, 0.14, 0.42); rs(robe.material as THREE.Material);
-  robe.bind(ref.skeleton, ref.bindMatrix); robe.castShadow = true; robe.frustumCulled = false;
-  ref.parent!.add(robe); rs(outline(robe, 0.012).material as THREE.Material);
+  type Row = [number, number, number];
+  /** 布料放样：a0→a1 为环绕的方位(0 在正前)，hem 让最下几行起伏 */
+  const cloth = (rows: Row[], mat: THREE.Material, o: { a0?: number; a1?: number; W?: number; fold?: number; hem?: (a: number) => number; ol?: number; sway?: boolean } = {}) => {
+    const { a0 = -Math.PI, a1 = Math.PI, W = 60, fold: fk = 0.03, hem, ol = 0x4b6670, sway: sw0 = true } = o, top = rows[0][0], H = top - rows[rows.length - 1][0], pos: number[] = [], uv: number[] = [], idx: number[] = [], si: number[] = [], sw: number[] = [];
+    rows.forEach(([y0, rx, rz], j) => {
+      for (let i = 0; i <= W; i++) {
+        const a = a0 + (i / W) * (a1 - a0), y = y0 + (hem ? hem(a) * smooth(0.5, 1, j / (rows.length - 1)) : 0), fold = 1 + (Math.sin(a * 9) * fk + Math.sin(a * 5 + 1) * fk * 0.5) * smooth(0.62, 0.16, y), x = Math.sin(a) * rx * fold, z = Math.cos(a) * rz * fold;
+        pos.push(x, y, z); uv.push(i / W, 1 - (top - y0) / H);
+        const leg = smooth(0.58, 0.18, y) * 0.62, side = smooth(-0.22, 0.22, x), up = smooth(0.7, 0.95, y), low = smooth(0.72, 0.56, y);
+        si.push(y > 0.7 ? B.chest : B.l, y > 0.7 ? B.spine : B.r, B.hips, 0);
+        if (y > 0.7) sw.push(up * (1 - low), (1 - up) * (1 - low), low, 0); else sw.push(leg * side, leg * (1 - side), 1 - leg, 0);
+        if (j < rows.length - 1 && i < W) { const k = j * (W + 1) + i; idx.push(k, k + W + 1, k + 1, k + 1, k + W + 1, k + W + 2); }
+      }
+    });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); g.setIndex(idx); g.computeVertexNormals();
+    // 接缝处法线对齐
+    if (a1 - a0 > 6.28) { const n = g.attributes.normal; for (let j = 0; j < rows.length; j++) { const a = j * (W + 1), b = a + W, v = V(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); } }
+    const m = new THREE.SkinnedMesh(g, mat), rs = swayer(0.66, 0.1, 0.42); if (sw0) rs(mat); m.bind(ref.skeleton, ref.bindMatrix); m.castShadow = true; m.frustumCulled = false; ref.parent!.add(m); const l = outline(m, 0.0085, ol); if (sw0) rs(l.material as THREE.Material); return m;
+  };
+  // 里衣：收腰、长裙；外衫：敞襟，比裙短一截；腰间一道细绦
+  const R0: Row[] = [[1.3, 0.12, 0.11], [1.25, 0.19, 0.155], [1.17, 0.31, 0.2], [1.04, 0.33, 0.245], [0.9, 0.295, 0.24], [0.8, 0.262, 0.225], [0.72, 0.265, 0.23], [0.62, 0.315, 0.275], [0.48, 0.38, 0.34], [0.33, 0.44, 0.4], [0.2, 0.495, 0.455], [0.1, 0.535, 0.495]];
+  cloth(R0, toon({ map: robeTex(), side: THREE.DoubleSide }), { fold: 0.034 });
+  cloth([[1.21, 0.27, 0.19], [1.14, 0.35, 0.235], [1.03, 0.36, 0.275], [0.9, 0.322, 0.268], [0.8, 0.285, 0.248], [0.72, 0.29, 0.255], [0.62, 0.345, 0.305], [0.5, 0.41, 0.37], [0.38, 0.465, 0.425], [0.27, 0.51, 0.472]], toon({ map: coatTex(), side: THREE.DoubleSide }), { a0: 0.44, a1: 5.843, W: 56, fold: 0.04, hem: (a) => Math.cos(a) * 0.05 });
+  cloth([[0.812, 0.292, 0.257], [0.785, 0.302, 0.266], [0.735, 0.302, 0.267], [0.708, 0.296, 0.262]], toon({ map: canvasTex(64, 64, (c) => { c.fillStyle = '#b0574a'; c.fillRect(0, 0, 64, 64); c.fillStyle = GOLD; c.fillRect(0, 0, 64, 9); c.fillRect(0, 55, 64, 9); }), side: THREE.DoubleSide }), { fold: 0, ol: 0x5f3029, sway: false });
+  // 云肩：八瓣，压住肩头接缝
+  cloth([[1.29, 0.135, 0.125], [1.255, 0.215, 0.175], [1.2, 0.325, 0.228], [1.13, 0.392, 0.275]], toon({ map: canvasTex(1024, 256, (c) => { c.fillStyle = TEAL; c.fillRect(0, 0, 1024, 256); c.fillStyle = GOLD; c.fillRect(0, 226, 1024, 30); c.fillRect(0, 0, 1024, 26); c.save(); c.translate(0, -790); clouds(c, 940, 8, 1.5, '#cfe6dd', 9); c.restore(); }), side: THREE.DoubleSide }), { W: 80, fold: 0, hem: (a) => -0.055 * Math.abs(Math.sin(a * 4)) ** 0.7, sway: false });
+  // 腰后结、腰侧玉佩
+  root.updateMatrixWorld(true);
+  const hang = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0) => { const m = new THREE.Mesh(g, toon({ vertexColors: true, side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; outline(m, 0.007, 0x5f3029); ref.parent!.add(m); m.updateMatrixWorld(true); get('hips').attach(m); return m; };
+  const red = 0xb0574a, bow = (s: number) => tint(tube([V(0, 0, 0), V(s * 0.1, 0.075, -0.05), V(s * 0.215, 0.07, -0.055), V(s * 0.22, -0.02, -0.04), V(s * 0.1, -0.035, -0.03), V(0, 0, -0.01)], [0.02, 0.05, 0.06, 0.06, 0.045, 0.02], { seg: 22, rad: 7, flat: 0.22 }), red), tail = (s: number) => tint(tube([V(s * 0.01, 0, -0.02), V(s * 0.06, -0.12, -0.06), V(s * 0.1, -0.28, -0.13), V(s * 0.15, -0.42, -0.17)], [0.022, 0.036, 0.042, 0.048], { seg: 16, rad: 7, flat: 0.16 }), 0x9a4a3f, red);
+  hang(merge([bow(-1), bow(1), tail(-1), tail(1), tint(new THREE.SphereGeometry(0.042, 12, 9).scale(1.1, 1, 0.8).translate(0, 0, -0.03), GOLD)]), 0, 0.765, -0.275);
+  hang(merge([tint(new THREE.CylinderGeometry(0.006, 0.006, 0.09, 6).translate(0, -0.045, 0), GOLD), tint(new THREE.TorusGeometry(0.036, 0.015, 9, 20).translate(0, -0.125, 0), 0x9fe6d2), tint(new THREE.SphereGeometry(0.016, 8, 6).translate(0, -0.175, 0), GOLD), tint(new THREE.ConeGeometry(0.026, 0.15, 9).translate(0, -0.255, 0), 0xc4685a, 0x9a4a3f)]), 0.2, 0.72, 0.235, 0.5);
 
-  // 广袖
+  // 广袖：袖口宽大，镶青边与金线
   for (const s of ['l', 'r']) {
-    const pts = [[0.105, -0.1], [0.125, 0.02], [0.165, 0.14], [0.235, 0.27], [0.225, 0.275], [0.12, 0.1]].map(([x, y]) => new THREE.Vector2(x, y));
-    const sl = new THREE.LatheGeometry(pts, 22); tint(sl, 0xffffff);
-    const c = sl.attributes.color, p = sl.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.2) c.setXYZ(i, 0.085, 0.235, 0.24);
-    const m = new THREE.Mesh(sl, toon({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true;
-    get('lowerarm' + s).add(m); outline(m, 0.011);
+    const pts = ([[0.1, -0.12], [0.12, 0.0], [0.155, 0.1], [0.21, 0.2], [0.262, 0.285], [0.272, 0.31], [0.255, 0.312], [0.12, 0.08]] as const).map(([x, y]) => new THREE.Vector2(x, y));
+    const sl = new THREE.LatheGeometry(pts, 30), c = tint(sl, 0xffffff).attributes.color, p = sl.attributes.position, q = new THREE.Color(), n = pts.length;
+    for (let i = 0; i < p.count; i++) { const k = i % n; q.set(k < 2 ? 0xffffff : k === 2 ? 0xf1f9f6 : k === 3 ? 0xcfe8e2 : k === 7 ? 0xbcdcd6 : 0x4b8488); c.setXYZ(i, q.r, q.g, q.b); }
+    const m = new THREE.Mesh(sl, toon({ vertexColors: true, side: THREE.DoubleSide })), rim = new THREE.Mesh(tint(new THREE.TorusGeometry(0.238, 0.008, 6, 34).rotateX(Math.PI / 2).translate(0, 0.243, 0), GOLD), toon({ vertexColors: true })); m.castShadow = true; m.add(rim);
+    get('lowerarm' + s).add(m); outline(m, 0.0085, 0x4b6670);
   }
-  const hd = head(); get('head').add(hd.g);
+  const hd = head(); hd.g.scale.setScalar(0.92); get('head').add(hd.g);
 
   // 佩剑：御剑悬于身侧
   const sword = new THREE.Group(), blade = new THREE.Mesh(merge([

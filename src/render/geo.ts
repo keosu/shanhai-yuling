@@ -40,6 +40,7 @@ export function tube(pts: THREE.Vector3[], radii: number[], o: { seg?: number; r
     const T = fr.tangents[Math.round(t * seg)];
     // 圆截面用平行传递，扁截面固定参考方向，两者都避免标架翻转
     const side: THREE.Vector3 = flat === 1 && last ? last.clone().addScaledVector(T, -last.dot(T)).normalize() : Math.abs(T.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(T).normalize();
+    if (last && side.dot(last) < 0) side.negate(); // 参考方向换边时不许翻面，否则扁带会拧成结
     const up = v.crossVectors(T, side).normalize().clone();
     side.crossVectors(up, T).normalize(); last = side;
     for (let j = 0; j <= rad; j++) {

@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+/** 触屏设备，与多重采样数：手机屏幕小、枝叶栏杆细，用四倍；电脑本就清楚，两倍够了，省约三毫秒 */
+export const TOUCH = matchMedia('(pointer: coarse)').matches, MSAA = TOUCH ? 4 : 2;
+
 /** 全场共享的 uniform:时间、昼夜、太阳方向、主角位置。 */
 export const G = {
   uTime: { value: 0 },
@@ -69,13 +72,14 @@ vec3 caust(vec3 wp, float ny){ if(uCaust<=0.) return vec3(0.); vec2 p=wp.xz*.55+
   return vec3(.55,.95,1.)*pow(clamp(a*.62+b*.55,0.,1.),4.)*uCaust*smoothstep(-.1,.8,ny)*.9; }
 `;
 
-/** 挡在镜头与主角之间的枝叶、梁柱以网点方式淡出。 */
+/** 挡在镜头与主角之间的枝叶、梁柱淡出：按多重采样的档数过渡，档与档之间再用网点，比单纯的网点细得多，走动时不闪。 */
 export const GLSL_FADE = /* glsl */ `
+float occK=1.;
 void occFade(vec3 wp){
   vec3 a=cameraPosition, ab=uFocus+vec3(0.,1.1,0.)-a; float t=dot(wp-a,ab)/dot(ab,ab);
   float d=length(wp-a-ab*clamp(t,0.,1.))+smoothstep(.86,.96,t)*9.;
   float f=min(smoothstep(1.8,5.0,d),smoothstep(2.4,7.2,length(wp-a)));
-  if(f<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;
+  occK=min(1.,floor(f*${MSAA}.+fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))/${MSAA}.); if(occK<=0.) discard;
 }
 `;
 
@@ -88,6 +92,7 @@ interface Patch {
 
 /** 在 three 内置材质上插入自定义着色，保留阴影、雾、实例化。 */
 export function patch<T extends THREE.Material>(mat: T, p: Patch): T {
+  const fades = !!p.fColor?.includes('occFade('); if (fades && !mat.transparent) mat.alphaToCoverage = true;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, p.uniforms);
     const vary = 'varying vec3 vWP; varying vec3 vWN;\n';
@@ -104,7 +109,7 @@ export function patch<T extends THREE.Material>(mat: T, p: Patch): T {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${vary}${GLSL_NOISE}${p.fPars ?? ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${p.fColor ?? ''}`)
-      .replace('#include <opaque_fragment>', `${p.fEnd ?? ''}\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `${p.fEnd ?? ''}\n${fades ? 'diffuseColor.a*=occK;' : ''}\n#include <opaque_fragment>`);
     if (p.fNormal) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', p.fNormal);
   };
   mat.customProgramCacheKey = () => p.key;
@@ -141,10 +146,12 @@ const ramp = new THREE.DataTexture(new Uint8Array([135, 135, 215, 255, 255]), 5,
 ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
 ramp.needsUpdate = true;
 
-export function toon(o: THREE.MeshToonMaterialParameters & { rim?: number } = {}) {
-  const { rim = 0.35, ...rest } = o;
+/** 更柔的明暗：用在脸上，免得脸颊横着一道硬影 */
+export const SOFT = new THREE.DataTexture(new Uint8Array([196, 196, 236, 255, 255]), 5, 1, THREE.RedFormat); SOFT.minFilter = SOFT.magFilter = THREE.LinearFilter; SOFT.needsUpdate = true;
+export function toon(o: THREE.MeshToonMaterialParameters & { rim?: number; more?: Patch } = {}) {
+  const { rim = 0.35, more, ...rest } = o;
   return patch(new THREE.MeshToonMaterial({ gradientMap: ramp, ...rest }), {
-    key: `toon${rim}`,
+    ...more, key: `toon${rim}${more?.key ?? ''}`,
     fEnd: /* glsl */ `
       float rimF=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.2);
       outgoingLight=mix(outgoingLight*.70,diffuseColor.rgb*mix(vec3(.88,.86,.88),vec3(.13,.19,.34),uNight),.38);
